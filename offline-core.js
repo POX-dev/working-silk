@@ -1,9 +1,4 @@
 (function () {
-  var _0x24ddc7 = (typeof self !== "undefined" && self.location && self.location.hostname ? String(self.location.hostname) : "").toLowerCase();
-  var _0x33bb27 = ["d1qh2ou2210k6v.cloudfront.net"];
-  if (!_0x24ddc7 || _0x33bb27.indexOf(_0x24ddc7) === -1) {}
-})();
-(function () {
   'use strict';
 
   const _0x265e7b = "X-SS-Offline-Bytes";

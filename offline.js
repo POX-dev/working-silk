@@ -1,9 +1,4 @@
 (function () {
-  var _0xea9d49 = (typeof self !== "undefined" && self.location && self.location.hostname ? String(self.location.hostname) : "").toLowerCase();
-  var _0x2797ff = ["d1qh2ou2210k6v.cloudfront.net"];
-  if (!_0xea9d49 || _0x2797ff.indexOf(_0xea9d49) === -1) {}
-})();
-(function () {
   'use strict';
 
   const _0x575a43 = "ss-offline-meta";

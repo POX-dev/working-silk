@@ -1,9 +1,4 @@
 (function () {
-  var _0x2b8ba9 = (typeof self !== "undefined" && self.location && self.location.hostname ? String(self.location.hostname) : "").toLowerCase();
-  var _0x2cc65a = ["d1qh2ou2210k6v.cloudfront.net"];
-  if (!_0x2b8ba9 || _0x2cc65a.indexOf(_0x2b8ba9) === -1) {}
-})();
-(function () {
   'use strict';
 
   if (window.__ssCrashtrackInstalled) {

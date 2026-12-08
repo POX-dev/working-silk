@@ -1,9 +1,4 @@
 (function () {
-  var _0x1b5a88 = (typeof self !== "undefined" && self.location && self.location.hostname ? String(self.location.hostname) : "").toLowerCase();
-  var _0x18eb4a = ["d1qh2ou2210k6v.cloudfront.net"];
-  if (!_0x1b5a88 || _0x18eb4a.indexOf(_0x1b5a88) === -1) {}
-})();
-(function () {
   'use strict';
 
   const _0x31ef7f = typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope;
