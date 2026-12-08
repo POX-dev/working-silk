@@ -1,1612 +1,1113 @@
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en-us">
   <head>
-    <base href="./" />
-    <meta charset="utf-8" />
+    <base href="./">
+    <meta charset="utf-8">
     <title>&#8203;</title>
-    <link
-      rel="icon"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E"
-    />
-    <link rel="stylesheet" href="TemplateData/style.css" />
-    <script src="crashtrack.js?v=20261208"></script>
-    <script src="anim-trace.js?v=20261208"></script>
-    <script src="save-tools.js?v=20261208"></script>
-    <script src="save-ui.js?v=20261208"></script>
-    <script src="ss-save-autocopy.js?v=20261208"></script>
-    <script src="offline-core.js?v=20261208"></script>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1'%3E%3C/svg%3E">
+    <link rel="stylesheet" href="TemplateData/style.css">
+    <!-- Persistent crash/OOM telemetry: must load BEFORE Unity so it captures early aborts. -->
+    <script src="crashtrack.js"></script>
+    <!-- Bind-animation loop diagnostic: wraps console.* BEFORE Unity so it captures all engine output. -->
+    <script src="anim-trace.js"></script>
+    <!-- Save import/export: ssSave helpers + on-page panel (bottom-right). -->
+    <script src="save-tools.js"></script>
+    <script src="save-ui.js"></script>
+    <!-- Native per-slot Rewind checkpoint writer (Restore_Points{slot}) -->
+    <script src="ss-save-autocopy.js"></script>
+    <script src="offline-core.js"></script>
     <script>
-      (function () {
-        var _0xb56785 = {
-          isIframe: (function () {
-            try {
-              return window.self !== window.top;
-            } catch (_0xd9cb4) {
-              return true;
-            }
-          })(),
-          caches: false,
-          sw: false,
-          localStorage: false,
-          sessionStorage: false,
-          idb: false,
-        };
+    (function () {
+      // Probe storage/SW access safely (handles Edge Tracking Prevention & partitioned file:// iframes)
+      var caps = {
+        isIframe: (function () { try { return window.self !== window.top; } catch (_) { return true; } })(),
+        caches: false,
+        sw: false,
+        localStorage: false,
+        sessionStorage: false,
+        idb: false
+      };
+      try { caps.localStorage = Boolean(window.localStorage && (window.localStorage.getItem("__ss_probe"), true)); } catch (_) {}
+      try { caps.sessionStorage = Boolean(window.sessionStorage && (window.sessionStorage.getItem("__ss_probe"), true)); } catch (_) {}
+      try { caps.idb = Boolean(window.indexedDB); } catch (_) {}
+      try { caps.sw = Boolean("serviceWorker" in navigator && navigator.serviceWorker); } catch (_) {}
+      window.__ssStorageCaps = caps;
+      (async function probeAsyncCaps() {
         try {
-          _0xb56785.localStorage = Boolean(
-            window.localStorage &&
-            (window.localStorage.getItem("__ss_probe"), true),
-          );
-        } catch (_0x1517ed) {}
-        try {
-          _0xb56785.sessionStorage = Boolean(
-            window.sessionStorage &&
-            (window.sessionStorage.getItem("__ss_probe"), true),
-          );
-        } catch (_0x3c37f3) {}
-        try {
-          _0xb56785.idb = Boolean(window.indexedDB);
-        } catch (_0x247603) {}
-        try {
-          _0xb56785.sw = Boolean(
-            "serviceWorker" in navigator && navigator.serviceWorker,
-          );
-        } catch (_0x23e329) {}
-        window.__ssStorageCaps = _0xb56785;
-        (async function _0x14b08a() {
+          if (window.caches && typeof window.caches.open === "function") {
+            await caches.open("ss-offline-meta");
+            caps.caches = true;
+          }
+        } catch (_) { caps.caches = false; }
+        if (caps.isIframe && window.parent && typeof window.parent.postMessage === "function") {
           try {
-            if (window.caches && typeof window.caches.open === "function") {
-              await caches.open("ss-offline-meta");
-              _0xb56785.caches = true;
+            window.parent.postMessage({
+              type: "ss-iframe-caps",
+              storageBlocked: !caps.caches || !caps.localStorage,
+              caches: caps.caches,
+              sw: caps.sw,
+              origin: location.origin
+            }, "*");
+          } catch (_) {}
+        }
+      })();
+      try {
+        if (navigator.onLine === false) return;
+        if (window.SSOfflineCore && window.SSOfflineCore.schemaVersion === 2 &&
+            window.SSOfflineCore.shellEpoch >= 4) {
+          try { sessionStorage.removeItem("ss-zombie-healed-v4"); } catch (_) {}
+          return;
+        }
+        if (sessionStorage.getItem("ss-zombie-healed-v4") === "1") return;
+        sessionStorage.setItem("ss-zombie-healed-v4", "1");
+        window.__ssZombieCohortHealing = (async function () {
+          let networkReachable = false;
+          try {
+            const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+            const t = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, 4000) : null;
+            try {
+              const probe = await fetch("offline-core.js", {
+                cache: "no-store",
+                credentials: "same-origin",
+                headers: { "X-SS-Offline-Bypass": "1" },
+                signal: ctrl ? ctrl.signal : undefined,
+              });
+              networkReachable = Boolean(probe && probe.status === 200);
+              if (probe && probe.body) await probe.body.cancel().catch(() => {});
+            } finally {
+              if (t) clearTimeout(t);
             }
-          } catch (_0x392123) {
-            _0xb56785.caches = false;
-          }
-          if (
-            _0xb56785.isIframe &&
-            window.parent &&
-            typeof window.parent.postMessage === "function"
-          ) {
-            try {
-              window.parent.postMessage(
-                {
-                  type: "ss-iframe-caps",
-                  storageBlocked: !_0xb56785.caches || !_0xb56785.localStorage,
-                  caches: _0xb56785.caches,
-                  sw: _0xb56785.sw,
-                  origin: location.origin,
-                },
-                "*",
-              );
-            } catch (_0x1476ca) {}
-          }
-        })();
-        try {
-          if (navigator.onLine === false) {
+          } catch (_) {}
+          if (!networkReachable) {
+            try { sessionStorage.removeItem("ss-zombie-healed-v4"); } catch (_) {}
             return;
           }
-          if (
-            window.SSOfflineCore &&
-            window.SSOfflineCore.schemaVersion === 2 &&
-            window.SSOfflineCore.shellEpoch >= 3
-          ) {
-            try {
-              sessionStorage.removeItem("ss-zombie-healed-v3");
-            } catch (_0x29ec40) {}
-            return;
-          }
-          if (sessionStorage.getItem("ss-zombie-healed-v3") === "1") {
-            return;
-          }
-          sessionStorage.setItem("ss-zombie-healed-v3", "1");
-          window.__ssZombieCohortHealing = (async function () {
-            let _0x21080f = false;
-            try {
-              const _0x337aeb =
-                typeof AbortController === "function"
-                  ? new AbortController()
-                  : null;
-              const _0x1e67a2 = _0x337aeb
-                ? setTimeout(() => {
-                    try {
-                      _0x337aeb.abort();
-                    } catch (_0x46e354) {}
-                  }, 4000)
-                : null;
-              try {
-                const _0x17f0a5 = await fetch("offline-core.js", {
-                  cache: "no-store",
-                  credentials: "same-origin",
-                  headers: {
-                    "X-SS-Offline-Bypass": "1",
-                  },
-                  signal: _0x337aeb ? _0x337aeb.signal : undefined,
-                });
-                _0x21080f = Boolean(_0x17f0a5 && _0x17f0a5.status === 200);
-                if (_0x17f0a5 && _0x17f0a5.body) {
-                  await _0x17f0a5.body.cancel().catch(() => {});
-                }
-              } finally {
-                if (_0x1e67a2) {
-                  clearTimeout(_0x1e67a2);
-                }
-              }
-            } catch (_0xa83a87) {}
-            if (!_0x21080f) {
-              try {
-                sessionStorage.removeItem("ss-zombie-healed-v3");
-              } catch (_0x29334a) {}
-              return;
-            }
-            try {
-              if (window.caches) {
-                const _0x266505 = await caches.keys();
-                for (const _0x1e8cb0 of _0x266505) {
-                  if (
-                    _0x1e8cb0 === "ss-offline-meta" ||
-                    /^ss-offline-[a-f0-9]+$/i.test(_0x1e8cb0)
-                  ) {
-                    await caches.delete(_0x1e8cb0).catch(() => {});
-                  } else if (_0x1e8cb0 === "ss-offline-content-v1") {
-                    const _0x2ed923 = await caches.open(_0x1e8cb0);
-                    for (const _0x5ae4cd of await _0x2ed923.keys()) {
-                      const _0x58191e = await _0x2ed923.match(_0x5ae4cd, {
-                        ignoreVary: true,
-                      });
-                      if (
-                        !_0x58191e ||
-                        _0x58191e.headers.get("X-SS-Offline-Verified") !==
-                          "sha256-v1"
-                      ) {
-                        await _0x2ed923.delete(_0x5ae4cd).catch(() => {});
-                      } else if (_0x58191e.body && !_0x58191e.body.locked) {
-                        await _0x58191e.body.cancel().catch(() => {});
-                      }
+          try {
+            if (window.caches) {
+              const names = await caches.keys();
+              for (const n of names) {
+                if (n === "ss-offline-meta" || /^ss-offline-[a-f0-9]+$/i.test(n)) {
+                  await caches.delete(n).catch(() => {});
+                } else if (n === "ss-offline-content-v1") {
+                  const c = await caches.open(n);
+                  for (const req of await c.keys()) {
+                    const m = await c.match(req, { ignoreVary: true });
+                    if (!m || m.headers.get("X-SS-Offline-Verified") !== "sha256-v1") {
+                      await c.delete(req).catch(() => {});
+                    } else if (m.body && !m.body.locked) {
+                      await m.body.cancel().catch(() => {});
                     }
                   }
                 }
               }
-              if (
-                navigator.serviceWorker &&
-                navigator.serviceWorker.getRegistrations
-              ) {
-                for (const _0x3f0d81 of await navigator.serviceWorker.getRegistrations()) {
-                  await _0x3f0d81.update().catch(() => {});
-                  if (_0x3f0d81.waiting) {
-                    try {
-                      _0x3f0d81.waiting.postMessage({
-                        type: "SKIP_WAITING",
-                      });
-                    } catch (_0x1166bc) {}
-                  }
-                }
+            }
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              for (const reg of await navigator.serviceWorker.getRegistrations()) {
+                await reg.update().catch(() => {});
+                if (reg.waiting) { try { reg.waiting.postMessage({ type: "SKIP_WAITING" }); } catch (_) {} }
               }
-            } catch (_0x3889c8) {}
-            window.location.reload();
-            return new Promise(() => {});
-          })();
-        } catch (_0x15e3bd) {}
-      })();
+            }
+          } catch (_) {}
+          window.location.reload();
+          return new Promise(() => {});
+        })();
+      } catch (_) {}
+    })();
     </script>
-    <script src="offline.js?v=20261208"></script>
-    <script src="pause-on-blur.js?v=20261208"></script>
+    <script src="offline.js"></script>
+    <!-- Freeze the engine while the window is unfocused; resumes immediately on return.
+         Must load BEFORE Unity: it wraps setInterval to catch the engine's tick driver. -->
+    <script src="pause-on-blur.js"></script>
   </head>
-
   <body>
     <div id="unity-container">
-      <canvas id="unity-canvas" width="960" height="600" tabindex="-1"></canvas>
+      <canvas id="unity-canvas" width=960 height=600 tabindex="-1"></canvas>
       <div id="ss-boot-screen" role="status" aria-live="polite">
         <div id="unity-loading-bar">
-          <progress
-            id="ss-boot-progress"
-            class="ss-progress-ring"
-            max="100"
-            value="0"
-            aria-label="Loading progress"
-            aria-valuetext="0%"
-          ></progress
-          ><span id="ss-boot-pct" aria-hidden="true">0%</span>
-          <div id="unity-progress-bar-empty">
-            <div id="unity-progress-bar-full"></div>
-          </div>
+          <progress id="ss-boot-progress" class="ss-progress-ring" max="100" value="0" aria-label="Loading progress" aria-valuetext="0%"></progress>
+          <span id="ss-boot-pct" aria-hidden="true">0%</span>
+          <div id="unity-progress-bar-empty"><div id="unity-progress-bar-full"></div></div>
         </div>
         <div id="loading-text">Loading engine…</div>
         <div id="ss-boot-detail">initializing</div>
       </div>
       <div id="unity-warning"></div>
     </div>
-    <script>
-      (function () {
-        var _0x579ef4 = (
-          typeof self !== "undefined" && self.location && self.location.hostname
-            ? String(self.location.hostname)
-            : ""
-        ).toLowerCase();
-        var _0x536efd = ["d1qh2ou2210k6v.cloudfront.net"];
-        if (!_0x579ef4 || _0x536efd.indexOf(_0x579ef4) === -1) {
+<script>
+// --- PERFORMANCE: clamp render resolution -------------------------------
+const RENDER_SCALE = 1.0;
+(function () {
+  let targetScale = RENDER_SCALE;
+  let scaleSource = "default";
+  try {
+    const saved = parseFloat(localStorage.getItem("ss_render_scale") || "");
+    if (Number.isFinite(saved) && saved >= 0.5 && saved <= 2.0) {
+      targetScale = saved;
+      scaleSource = "saved";
+    }
+  } catch (_) {}
+  try {
+    const rsq = parseFloat(new URLSearchParams(window.location.search).get("renderscale"));
+    if (Number.isFinite(rsq) && rsq >= 0.5 && rsq <= 2.0) {
+      targetScale = rsq;
+      scaleSource = "query";
+    }
+  } catch (_) {}
+  targetScale = Math.max(0.5, targetScale);
+  const real = window.devicePixelRatio || 1;
+  let capped = Math.max(0.5, Math.min(real, targetScale));
+  window.__ssAppliedRenderScale = targetScale;
+  window.__ssRenderScaleSource = scaleSource;
+  window.__ssNativeDevicePixelRatio = real;
+  const snapEven = (v) => {
+    const n = Math.round(Number(v) || 0);
+    return n >= 64 ? (n & ~1) : Math.max(1, n);
+  };
+  try {
+    const canvasEl = document.getElementById("unity-canvas");
+    const wDesc = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "width");
+    const hDesc = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, "height");
+    if (canvasEl && wDesc && wDesc.set && hDesc && hDesc.set) {
+      Object.defineProperty(canvasEl, "width", {
+        configurable: true,
+        get() { return wDesc.get.call(this); },
+        set(v) { wDesc.set.call(this, snapEven(v)); }
+      });
+      Object.defineProperty(canvasEl, "height", {
+        configurable: true,
+        get() { return hDesc.get.call(this); },
+        set(v) { hDesc.set.call(this, snapEven(v)); }
+      });
+    }
+  } catch (_) {}
+  try {
+    Object.defineProperty(window, "devicePixelRatio", { get: () => capped, configurable: true });
+  } catch (e) {
+    window.devicePixelRatio = capped;
+  }
+  window.__ssSetRenderScale = function (nextScale) {
+    const parsed = parseFloat(nextScale);
+    if (!Number.isFinite(parsed) || parsed < 0.5 || parsed > 2.0) return false;
+    targetScale = Math.max(0.5, parsed);
+    capped = Math.max(0.5, Math.min(real, targetScale));
+    window.__ssAppliedRenderScale = targetScale;
+    window.__ssRenderScaleSource = "live";
+    try { localStorage.setItem("ss_render_scale", String(targetScale)); } catch (_) {}
+    try {
+      const canvas = document.getElementById("unity-canvas");
+      if (canvas) {
+        const rect = canvas.getBoundingClientRect();
+        const w = snapEven((rect.width || window.innerWidth || 960) * capped);
+        const h = snapEven((rect.height || window.innerHeight || 600) * capped);
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
         }
-      })();
-      const RENDER_SCALE = 1;
-      (function () {
-        let _0x1c5050 = RENDER_SCALE;
-        let _0x376c4b = "default";
-        try {
-          const _0x439c59 = parseFloat(
-            localStorage.getItem("ss_render_scale") || "",
-          );
-          if (
-            Number.isFinite(_0x439c59) &&
-            _0x439c59 >= 0.5 &&
-            _0x439c59 <= 2
-          ) {
-            _0x1c5050 = _0x439c59;
-            _0x376c4b = "saved";
+        const mod = (window.unityInstance && window.unityInstance.Module) || window.Module;
+        if (mod && typeof mod.setCanvasSize === "function") {
+          try { mod.setCanvasSize(w, h, false); } catch (_) {}
+        }
+      }
+      window.dispatchEvent(new Event("resize"));
+    } catch (_) {}
+    console.log("[perf] live render scale -> " + targetScale + "x (dpr=" + capped + ")");
+    return true;
+  };
+  console.log("[perf] devicePixelRatio " + real + " -> " + capped + " (RENDER_SCALE=" + targetScale + ", source=" + scaleSource + ")");
+})();
+// ------------------------------------------------------------------------
+
+// --- GRAPHICS BACKEND GUARD (WebGL 2.0 auto-fallback + ChromeOS GLES WebGPU guard) ---
+(function () {
+  let mode = "auto";
+  let effective = (typeof navigator !== "undefined" && navigator.gpu) ? "webgpu" : "webgl2";
+  let reason = effective === "webgpu" ? "default" : "no_webgpu";
+  let renderer = "";
+  let forceWebGL2 = false;
+
+  try {
+    const qs = new URLSearchParams(window.location.search);
+    const saved = localStorage.getItem("ss_gfx_backend");
+    const autoFb = localStorage.getItem("ss_webgpu_fallback");
+
+    if (qs.get("webgpu") === "1") {
+      mode = "webgpu";
+      reason = "query";
+      try { localStorage.removeItem("ss_webgpu_fallback"); } catch (_) {}
+    } else if (qs.get("webgl2") === "1") {
+      mode = "webgl2";
+      forceWebGL2 = true;
+      reason = "query";
+    } else if (saved === "webgl2") {
+      mode = "webgl2";
+      forceWebGL2 = true;
+      reason = "saved";
+    } else if (saved === "webgpu") {
+      mode = "webgpu";
+      reason = "saved";
+      try { localStorage.removeItem("ss_webgpu_fallback"); } catch (_) {}
+    } else if (autoFb === "gpu_lost") {
+      mode = "auto";
+      forceWebGL2 = true;
+      reason = "auto_gpu_lost";
+    } else if (effective === "webgpu") {
+      try {
+        const probeCanvas = document.createElement("canvas");
+        probeCanvas.width = 1;
+        probeCanvas.height = 1;
+        const gl = probeCanvas.getContext("webgl2", { failIfMajorPerformanceCaveat: false });
+        if (gl) {
+          const dbg = gl.getExtension("WEBGL_debug_renderer_info");
+          renderer = String((dbg ? gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)) || "");
+          try {
+            const loseExt = gl.getExtension("WEBGL_lose_context");
+            if (loseExt) loseExt.loseContext();
+          } catch (_) {}
+        }
+      } catch (_) {}
+      if (/swiftshader|llvmpipe/i.test(renderer)) {
+        forceWebGL2 = true;
+        reason = "software_gpu_guard";
+      } else if (/CrOS/i.test(navigator.userAgent) && /mali|bifrost|valhall|panfrost|adreno|powervr|imagination|opengl es/i.test(renderer)) {
+        forceWebGL2 = true;
+        reason = "cros_gles_guard";
+      }
+    }
+  } catch (_) {}
+
+  if (forceWebGL2) {
+    effective = "webgl2";
+    try {
+      Object.defineProperty(Navigator.prototype, "gpu", { get: function () { return undefined; }, configurable: true });
+    } catch (_) {
+      try {
+        Object.defineProperty(navigator, "gpu", { get: function () { return undefined; }, configurable: true });
+      } catch (_2) {}
+    }
+  }
+  window.__ssGfxBackend = { mode: mode, effective: effective, reason: reason, renderer: renderer };
+  console.log("[gfx] backend=" + effective + " mode=" + mode + " reason=" + reason + (renderer ? " renderer=" + renderer : ""));
+})();
+// ------------------------------------------------------------------------------------
+</script>
+<script data-ss-fast-minify="1">
+// --- NON-S3TC WEBGL 2 TEXTURE DOWNSAMPLER (Mali / Adreno / mobile GLES OOM fix) ---
+(function () {
+  if (typeof HTMLCanvasElement === "undefined" || !HTMLCanvasElement.prototype ||
+      typeof HTMLCanvasElement.prototype.getContext !== "function") return;
+  let disabledByQuery = false;
+  try {
+    disabledByQuery = new URLSearchParams(window.location.search).get("nodownsample") === "1";
+  } catch (_) {}
+  const origGetContext = HTMLCanvasElement.prototype.getContext;
+
+  function downsampleRGBA(src, srcOff, srcW, srcH, dst, dstW, dstH, shift, rowStride) {
+    if (shift === 1) {
+      if ((dstW << 1) <= srcW && (dstH << 1) <= srcH) {
+        for (let y = 0; y < dstH; y++) {
+          let r0 = srcOff + (y << 1) * rowStride;
+          let r1 = r0 + rowStride;
+          let d = (y * dstW) << 2;
+          for (let x = 0; x < dstW; x++) {
+            const a0 = src[r0 + 3], a1 = src[r0 + 7], a2 = src[r1 + 3], a3 = src[r1 + 7];
+            const aSum = a0 + a1 + a2 + a3;
+            if (aSum === 1020) {
+              dst[d]     = (src[r0]     + src[r0 + 4] + src[r1]     + src[r1 + 4] + 2) >>> 2;
+              dst[d + 1] = (src[r0 + 1] + src[r0 + 5] + src[r1 + 1] + src[r1 + 5] + 2) >>> 2;
+              dst[d + 2] = (src[r0 + 2] + src[r0 + 6] + src[r1 + 2] + src[r1 + 6] + 2) >>> 2;
+              dst[d + 3] = 255;
+            } else if (aSum === 0) {
+              dst[d] = 0; dst[d + 1] = 0; dst[d + 2] = 0; dst[d + 3] = 0;
+            } else {
+              const half = aSum >>> 1;
+              dst[d]     = ((src[r0]     * a0 + src[r0 + 4] * a1 + src[r1]     * a2 + src[r1 + 4] * a3 + half) / aSum) | 0;
+              dst[d + 1] = ((src[r0 + 1] * a0 + src[r0 + 5] * a1 + src[r1 + 1] * a2 + src[r1 + 5] * a3 + half) / aSum) | 0;
+              dst[d + 2] = ((src[r0 + 2] * a0 + src[r0 + 6] * a1 + src[r1 + 2] * a2 + src[r1 + 6] * a3 + half) / aSum) | 0;
+              dst[d + 3] = (aSum + 2) >>> 2;
+            }
+            r0 += 8; r1 += 8; d += 4;
           }
-        } catch (_0x3187da) {}
-        try {
-          const _0x58d5b9 = parseFloat(
-            new URLSearchParams(window.location.search).get("renderscale"),
-          );
-          if (
-            Number.isFinite(_0x58d5b9) &&
-            _0x58d5b9 >= 0.5 &&
-            _0x58d5b9 <= 2
-          ) {
-            _0x1c5050 = _0x58d5b9;
-            _0x376c4b = "query";
+        }
+        return;
+      }
+    }
+    const step = 1 << shift;
+    const xMax = srcW - 1;
+    const yMax = srcH - 1;
+    const nPx = step * step;
+    const fullAlpha = nPx * 255;
+    const nShift = shift << 1;
+    const nHalf = nPx >>> 1;
+    for (let y = 0; y < dstH; y++) {
+      const syBase = y << shift;
+      let d = (y * dstW) << 2;
+      for (let x = 0; x < dstW; x++) {
+        const sxBase = x << shift;
+        let rAcc = 0, gAcc = 0, bAcc = 0, aSum = 0;
+        let rW = 0, gW = 0, bW = 0;
+        for (let dy = 0; dy < step; dy++) {
+          const sy = syBase + dy;
+          const rowOff = srcOff + (sy <= yMax ? sy : yMax) * rowStride;
+          for (let dx = 0; dx < step; dx++) {
+            const sx = sxBase + dx;
+            const p = rowOff + ((sx <= xMax ? sx : xMax) << 2);
+            const a = src[p + 3];
+            aSum += a;
+            if (a) {
+              const r = src[p], g = src[p + 1], b = src[p + 2];
+              rAcc += r; gAcc += g; bAcc += b;
+              rW += r * a; gW += g * a; bW += b * a;
+            }
           }
-        } catch (_0x574054) {}
-        _0x1c5050 = Math.max(0.5, _0x1c5050);
-        const _0x947d43 = window.devicePixelRatio || 1;
-        let _0x38ea5b = Math.max(0.5, Math.min(_0x947d43, _0x1c5050));
-        window.__ssAppliedRenderScale = _0x1c5050;
-        window.__ssRenderScaleSource = _0x376c4b;
-        window.__ssNativeDevicePixelRatio = _0x947d43;
-        const _0x531acc = (_0x1b20a2) => {
-          const _0x408188 = Math.round(Number(_0x1b20a2) || 0);
-          if (_0x408188 >= 64) {
-            return _0x408188 & ~1;
-          } else {
-            return Math.max(1, _0x408188);
-          }
-        };
-        try {
-          const _0x4deba3 = document.getElementById("unity-canvas");
-          const _0x433814 = Object.getOwnPropertyDescriptor(
-            HTMLCanvasElement.prototype,
-            "width",
-          );
-          const _0x31f0cc = Object.getOwnPropertyDescriptor(
-            HTMLCanvasElement.prototype,
-            "height",
-          );
-          if (
-            _0x4deba3 &&
-            _0x433814 &&
-            _0x433814.set &&
-            _0x31f0cc &&
-            _0x31f0cc.set
-          ) {
-            Object.defineProperty(_0x4deba3, "width", {
-              configurable: true,
-              get() {
-                return _0x433814.get.call(this);
-              },
-              set(_0x105a8c) {
-                _0x433814.set.call(this, _0x531acc(_0x105a8c));
-              },
-            });
-            Object.defineProperty(_0x4deba3, "height", {
-              configurable: true,
-              get() {
-                return _0x31f0cc.get.call(this);
-              },
-              set(_0x3bb033) {
-                _0x31f0cc.set.call(this, _0x531acc(_0x3bb033));
-              },
-            });
-          }
-        } catch (_0x1a38d5) {}
-        try {
-          Object.defineProperty(window, "devicePixelRatio", {
-            get: () => _0x38ea5b,
-            configurable: true,
+        }
+        if (aSum === fullAlpha) {
+          dst[d]     = (rAcc + nHalf) >>> nShift;
+          dst[d + 1] = (gAcc + nHalf) >>> nShift;
+          dst[d + 2] = (bAcc + nHalf) >>> nShift;
+          dst[d + 3] = 255;
+        } else if (aSum === 0) {
+          dst[d] = 0; dst[d + 1] = 0; dst[d + 2] = 0; dst[d + 3] = 0;
+        } else {
+          const half = aSum >>> 1;
+          dst[d]     = ((rW + half) / aSum) | 0;
+          dst[d + 1] = ((gW + half) / aSum) | 0;
+          dst[d + 2] = ((bW + half) / aSum) | 0;
+          dst[d + 3] = (aSum + nHalf) >>> nShift;
+        }
+        d += 4;
+      }
+    }
+  }
+
+  function installNonS3tcDownsampler(gl) {
+    if (!gl || gl.__ssDownsamplerChecked) return;
+    gl.__ssDownsamplerChecked = true;
+    if (disabledByQuery) {
+      window.__ssNonS3tcDownsample = { active: false, reason: "query_disabled", downsampled: 0, savedBytes: 0, fboCollisions: 0 };
+      return;
+    }
+    let hasS3tc = false;
+    try {
+      hasS3tc = Boolean(
+        gl.getExtension("WEBGL_compressed_texture_s3tc") ||
+        gl.getExtension("WEBGL_compressed_texture_s3tc_srgb")
+      );
+    } catch (_) {}
+    if (hasS3tc) {
+      window.__ssNonS3tcDownsample = { active: false, reason: "has_s3tc", downsampled: 0, savedBytes: 0, fboCollisions: 0 };
+      return;
+    }
+    if (typeof WeakMap !== "function" || typeof gl.texStorage2D !== "function" || typeof gl.texSubImage2D !== "function") {
+      window.__ssNonS3tcDownsample = { active: false, reason: "unsupported", downsampled: 0, savedBytes: 0, fboCollisions: 0 };
+      return;
+    }
+
+    const devMem = (typeof navigator !== "undefined" && navigator.deviceMemory) || 0;
+    const ultraLowRam = Boolean(devMem && devMem <= 4);
+    const stats = (window.__ssNonS3tcDownsample = {
+      active: true,
+      reason: ultraLowRam ? "no_s3tc_4gb" : "no_s3tc",
+      ultraLowRam: ultraLowRam,
+      downsampled: 0,
+      liveCount: 0,
+      savedBytes: 0,
+      liveSavedBytes: 0,
+      subCalls: 0,
+      mipSkipped: 0,
+      fboCollisions: 0,
+      fallbackSkips: 0
+    });
+
+    const TEXTURE_2D = gl.TEXTURE_2D || 0x0DE1;
+    const TEXTURE0 = gl.TEXTURE0 || 0x84C0;
+    const RGBA = gl.RGBA || 0x1908;
+    const RGBA8 = gl.RGBA8 || 0x8058;
+    const SRGB8_ALPHA8 = gl.SRGB8_ALPHA8 || 0x8C43;
+    const UNSIGNED_BYTE = gl.UNSIGNED_BYTE || 0x1401;
+    const PIXEL_UNPACK_BUFFER = gl.PIXEL_UNPACK_BUFFER || 0x88EC;
+    const UNPACK_ROW_LENGTH = gl.UNPACK_ROW_LENGTH || 0x0CF2;
+    const UNPACK_SKIP_ROWS = gl.UNPACK_SKIP_ROWS || 0x0CF3;
+    const UNPACK_SKIP_PIXELS = gl.UNPACK_SKIP_PIXELS || 0x0CF4;
+    const UNPACK_ALIGNMENT = gl.UNPACK_ALIGNMENT || 0x0CF5;
+    const TEXTURE_MAX_LEVEL = gl.TEXTURE_MAX_LEVEL || 0x813D;
+
+    const origActiveTex = gl.activeTexture.bind(gl);
+    const origBindTex = gl.bindTexture.bind(gl);
+    const origBindBuf = gl.bindBuffer.bind(gl);
+    const origPixelStorei = gl.pixelStorei.bind(gl);
+    const origTexStorage2D = gl.texStorage2D.bind(gl);
+    const origTexSubImage2D = gl.texSubImage2D.bind(gl);
+    const origTexParameteri = gl.texParameteri.bind(gl);
+    const origDeleteTex = gl.deleteTexture.bind(gl);
+    const origFboTex2D = gl.framebufferTexture2D.bind(gl);
+
+    let activeUnit = 0;
+    const bound2D = [];
+    let pboBound = false;
+    let unpackRowLength = 0;
+    let unpackSkipRows = 0;
+    let unpackSkipPixels = 0;
+    let unpackAlignment = 4;
+    const tracked = new WeakMap();
+    let scratch = null;
+    let scratchTimer = 0;
+
+    function getScratch(minBytes) {
+      if (!scratch || scratch.byteLength < minBytes) {
+        scratch = new Uint8Array(minBytes);
+      }
+      if (scratchTimer) clearTimeout(scratchTimer);
+      scratchTimer = setTimeout(function () {
+        scratch = null;
+        scratchTimer = 0;
+      }, 4000);
+      return scratch;
+    }
+
+    function currentTex2D() {
+      const t = bound2D[activeUnit];
+      if (t !== undefined) return t;
+      try { return gl.getParameter(gl.TEXTURE_BINDING_2D); } catch (_) { return null; }
+    }
+
+    gl.activeTexture = function (unit) {
+      const idx = (unit | 0) - TEXTURE0;
+      if (idx >= 0 && idx < 128) activeUnit = idx;
+      return origActiveTex(unit);
+    };
+    gl.bindTexture = function (target, tex) {
+      if (target === TEXTURE_2D) bound2D[activeUnit] = tex || null;
+      return origBindTex(target, tex);
+    };
+    gl.bindBuffer = function (target, buf) {
+      if (target === PIXEL_UNPACK_BUFFER) pboBound = Boolean(buf);
+      return origBindBuf(target, buf);
+    };
+    gl.pixelStorei = function (pname, param) {
+      if (pname === UNPACK_ROW_LENGTH) unpackRowLength = param | 0;
+      else if (pname === UNPACK_SKIP_ROWS) unpackSkipRows = param | 0;
+      else if (pname === UNPACK_SKIP_PIXELS) unpackSkipPixels = param | 0;
+      else if (pname === UNPACK_ALIGNMENT) unpackAlignment = (param | 0) || 4;
+      return origPixelStorei(pname, param);
+    };
+    gl.texStorage2D = function (target, levels, internalformat, width, height) {
+      if (target === TEXTURE_2D &&
+          (internalformat === RGBA8 || internalformat === SRGB8_ALPHA8) &&
+          width > 0 && (width & (width - 1)) === 0 &&
+          height > 0 && (height & (height - 1)) === 0 &&
+          Math.max(width, height) >= 1024 && Math.min(width, height) >= 512) {
+        const tex = currentTex2D();
+        if (tex) {
+          const shift = (ultraLowRam && Math.max(width, height) >= 4096) ? 2 : 1;
+          const newW = Math.max(1, width >> shift);
+          const newH = Math.max(1, height >> shift);
+          const newLevels = levels > 1 ? Math.max(1, levels - shift) : 1;
+          const origBytes = width * height * 4 * (levels > 1 ? 1.33 : 1);
+          const newBytes = newW * newH * 4 * (newLevels > 1 ? 1.33 : 1);
+          const saved = Math.max(0, Math.round(origBytes - newBytes));
+          tracked.set(tex, {
+            origW: width, origH: height,
+            newW: newW, newH: newH,
+            origLevels: levels, newLevels: newLevels,
+            shift: shift, savedBytes: saved,
+            gotMipShift: false
           });
-        } catch (_0x11f2ab) {
-          window.devicePixelRatio = _0x38ea5b;
+          stats.downsampled++;
+          stats.liveCount++;
+          stats.savedBytes += saved;
+          stats.liveSavedBytes += saved;
+          return origTexStorage2D(target, newLevels, internalformat, newW, newH);
         }
-        window.__ssSetRenderScale = function (_0x3ba548) {
-          const _0x49ba0f = parseFloat(_0x3ba548);
-          if (!Number.isFinite(_0x49ba0f) || _0x49ba0f < 0.5 || _0x49ba0f > 2) {
-            return false;
+      }
+      return origTexStorage2D.apply(gl, arguments);
+    };
+    gl.texSubImage2D = function (target, level, xoffset, yoffset, width, height, format, type, pixels, srcOffset) {
+      if (target !== TEXTURE_2D) return origTexSubImage2D.apply(gl, arguments);
+      const tex = currentTex2D();
+      const info = tex ? tracked.get(tex) : null;
+      if (!info) return origTexSubImage2D.apply(gl, arguments);
+
+      if (info.origLevels > 1) {
+        if (level >= info.shift) {
+          info.gotMipShift = true;
+          const nl = level - info.shift;
+          if (nl >= info.newLevels) return;
+          if (arguments.length >= 10) {
+            return origTexSubImage2D(target, nl, xoffset, yoffset, width, height, format, type, pixels, srcOffset);
           }
-          _0x1c5050 = Math.max(0.5, _0x49ba0f);
-          _0x38ea5b = Math.max(0.5, Math.min(_0x947d43, _0x1c5050));
-          window.__ssAppliedRenderScale = _0x1c5050;
-          window.__ssRenderScaleSource = "live";
-          try {
-            localStorage.setItem("ss_render_scale", String(_0x1c5050));
-          } catch (_0x573099) {}
-          try {
-            const _0x2f38b6 = document.getElementById("unity-canvas");
-            if (_0x2f38b6) {
-              const _0x50a934 = _0x2f38b6.getBoundingClientRect();
-              const _0x28d6e6 = _0x531acc(
-                (_0x50a934.width || window.innerWidth || 960) * _0x38ea5b,
-              );
-              const _0x227897 = _0x531acc(
-                (_0x50a934.height || window.innerHeight || 600) * _0x38ea5b,
-              );
-              if (
-                _0x2f38b6.width !== _0x28d6e6 ||
-                _0x2f38b6.height !== _0x227897
-              ) {
-                _0x2f38b6.width = _0x28d6e6;
-                _0x2f38b6.height = _0x227897;
-              }
-              const _0x188481 =
-                (window.unityInstance && window.unityInstance.Module) ||
-                window.Module;
-              if (_0x188481 && typeof _0x188481.setCanvasSize === "function") {
-                try {
-                  _0x188481.setCanvasSize(_0x28d6e6, _0x227897, false);
-                } catch (_0x48e139) {}
-              }
-            }
-            window.dispatchEvent(new Event("resize"));
-          } catch (_0x2ed240) {}
-          console.log(
-            "[perf] live render scale -> " +
-              _0x1c5050 +
-              "x (dpr=" +
-              _0x38ea5b +
-              ")",
-          );
-          return true;
-        };
-        console.log(
-          "[perf] devicePixelRatio " +
-            _0x947d43 +
-            " -> " +
-            _0x38ea5b +
-            " (RENDER_SCALE=" +
-            _0x1c5050 +
-            ", source=" +
-            _0x376c4b +
-            ")",
-        );
-      })();
-      (function () {
-        let _0x245b21 = "auto";
-        let _0x136020 =
-          typeof navigator !== "undefined" && navigator.gpu
-            ? "webgpu"
-            : "webgl2";
-        let _0x1fc700 = _0x136020 === "webgpu" ? "default" : "no_webgpu";
-        let _0x492a0d = "";
-        let _0x55da0e = false;
-        try {
-          const _0x3bf2cf = new URLSearchParams(window.location.search);
-          const _0x475869 = localStorage.getItem("ss_gfx_backend");
-          const _0x1e6bc9 = localStorage.getItem("ss_webgpu_fallback");
-          if (_0x3bf2cf.get("webgpu") === "1") {
-            _0x245b21 = "webgpu";
-            _0x1fc700 = "query";
-            try {
-              localStorage.removeItem("ss_webgpu_fallback");
-            } catch (_0x22049f) {}
-          } else if (_0x3bf2cf.get("webgl2") === "1") {
-            _0x245b21 = "webgl2";
-            _0x55da0e = true;
-            _0x1fc700 = "query";
-          } else if (_0x475869 === "webgl2") {
-            _0x245b21 = "webgl2";
-            _0x55da0e = true;
-            _0x1fc700 = "saved";
-          } else if (_0x475869 === "webgpu") {
-            _0x245b21 = "webgpu";
-            _0x1fc700 = "saved";
-            try {
-              localStorage.removeItem("ss_webgpu_fallback");
-            } catch (_0x57c47a) {}
-          } else if (_0x1e6bc9 === "gpu_lost") {
-            _0x245b21 = "auto";
-            _0x55da0e = true;
-            _0x1fc700 = "auto_gpu_lost";
-          } else if (_0x136020 === "webgpu") {
-            try {
-              const _0x1879d5 = document.createElement("canvas");
-              _0x1879d5.width = 1;
-              _0x1879d5.height = 1;
-              const _0x517c93 = _0x1879d5.getContext("webgl2", {
-                failIfMajorPerformanceCaveat: false,
-              });
-              if (_0x517c93) {
-                const _0x30813d = _0x517c93.getExtension(
-                  "WEBGL_debug_renderer_info",
-                );
-                _0x492a0d = String(
-                  (_0x30813d
-                    ? _0x517c93.getParameter(_0x30813d.UNMASKED_RENDERER_WEBGL)
-                    : _0x517c93.getParameter(_0x517c93.RENDERER)) || "",
-                );
-                try {
-                  const _0x34cee0 =
-                    _0x517c93.getExtension("WEBGL_lose_context");
-                  if (_0x34cee0) {
-                    _0x34cee0.loseContext();
-                  }
-                } catch (_0x4fa5ed) {}
-              }
-            } catch (_0xf3fc1b) {}
-            if (/swiftshader|llvmpipe/i.test(_0x492a0d)) {
-              _0x55da0e = true;
-              _0x1fc700 = "software_gpu_guard";
-            } else if (
-              /CrOS/i.test(navigator.userAgent) &&
-              /mali|bifrost|valhall|panfrost|adreno|powervr|imagination|opengl es/i.test(
-                _0x492a0d,
-              )
-            ) {
-              _0x55da0e = true;
-              _0x1fc700 = "cros_gles_guard";
-            }
-          }
-        } catch (_0x4d54af) {}
-        if (_0x55da0e) {
-          _0x136020 = "webgl2";
-          try {
-            Object.defineProperty(Navigator.prototype, "gpu", {
-              get: function () {
-                return undefined;
-              },
-              configurable: true,
-            });
-          } catch (_0x5c737d) {
-            try {
-              Object.defineProperty(navigator, "gpu", {
-                get: function () {
-                  return undefined;
-                },
-                configurable: true,
-              });
-            } catch (_0x5bbbc1) {}
-          }
+          return origTexSubImage2D(target, nl, xoffset, yoffset, width, height, format, type, pixels);
         }
-        window.__ssGfxBackend = {
-          mode: _0x245b21,
-          effective: _0x136020,
-          reason: _0x1fc700,
-          renderer: _0x492a0d,
-        };
-        console.log(
-          "[gfx] backend=" +
-            _0x136020 +
-            " mode=" +
-            _0x245b21 +
-            " reason=" +
-            _0x1fc700 +
-            (_0x492a0d ? " renderer=" + _0x492a0d : ""),
-        );
-      })();
-    </script>
-    <script>
-      (function () {})();
-      (function () {
-        if (
-          typeof HTMLCanvasElement == "undefined" ||
-          !HTMLCanvasElement.prototype ||
-          typeof HTMLCanvasElement.prototype.getContext != "function"
-        ) {
+        if (level > 0 || info.gotMipShift) {
+          stats.mipSkipped++;
           return;
         }
-        let e = false;
-        try {
-          e =
-            new URLSearchParams(window.location.search).get("nodownsample") ===
-            "1";
-        } catch (e) {}
-        const t = HTMLCanvasElement.prototype.getContext;
-        HTMLCanvasElement.prototype.getContext = function (n) {
-          const o = t.apply(this, arguments);
-          try {
-            if (
-              o &&
-              this.id === "unity-canvas" &&
-              String(n || "").toLowerCase() === "webgl2"
-            ) {
-              (function (t) {
-                if (!t || t.__ssDownsamplerChecked) {
-                  return;
-                }
-                t.__ssDownsamplerChecked = true;
-                if (e) {
-                  window.__ssNonS3tcDownsample = {
-                    active: false,
-                    reason: "query_disabled",
-                    downsampled: 0,
-                    savedBytes: 0,
-                    fboCollisions: 0,
-                  };
-                  return;
-                }
-                let n = false;
-                try {
-                  n = Boolean(
-                    t.getExtension("WEBGL_compressed_texture_s3tc") ||
-                    t.getExtension("WEBGL_compressed_texture_s3tc_srgb"),
-                  );
-                } catch (e) {}
-                if (n) {
-                  window.__ssNonS3tcDownsample = {
-                    active: false,
-                    reason: "has_s3tc",
-                    downsampled: 0,
-                    savedBytes: 0,
-                    fboCollisions: 0,
-                  };
-                  return;
-                }
-                if (
-                  typeof WeakMap != "function" ||
-                  typeof t.texStorage2D != "function" ||
-                  typeof t.texSubImage2D != "function"
-                ) {
-                  window.__ssNonS3tcDownsample = {
-                    active: false,
-                    reason: "unsupported",
-                    downsampled: 0,
-                    savedBytes: 0,
-                    fboCollisions: 0,
-                  };
-                  return;
-                }
-                const o =
-                  (typeof navigator != "undefined" && navigator.deviceMemory) ||
-                  0;
-                const i = Boolean(o && o <= 4);
-                const r = (window.__ssNonS3tcDownsample = {
-                  active: true,
-                  reason: i ? "no_s3tc_4gb" : "no_s3tc",
-                  ultraLowRam: i,
-                  downsampled: 0,
-                  liveCount: 0,
-                  savedBytes: 0,
-                  liveSavedBytes: 0,
-                  subCalls: 0,
-                  mipSkipped: 0,
-                  fboCollisions: 0,
-                  fallbackSkips: 0,
-                });
-                const s = t.TEXTURE_2D || 3553;
-                const a = t.TEXTURE0 || 33984;
-                const l = t.RGBA || 6408;
-                const f = t.RGBA8 || 32856;
-                const u = t.SRGB8_ALPHA8 || 35907;
-                const c = t.UNSIGNED_BYTE || 5121;
-                const d = t.PIXEL_UNPACK_BUFFER || 35052;
-                const p = t.UNPACK_ROW_LENGTH || 3314;
-                const m = t.UNPACK_SKIP_ROWS || 3315;
-                const v = t.UNPACK_SKIP_PIXELS || 3316;
-                const y = t.UNPACK_ALIGNMENT || 3317;
-                const h = t.TEXTURE_MAX_LEVEL || 33085;
-                const w = t.activeTexture.bind(t);
-                const _ = t.bindTexture.bind(t);
-                const b = t.bindBuffer.bind(t);
-                const x = t.pixelStorei.bind(t);
-                const g = t.texStorage2D.bind(t);
-                const S = t.texSubImage2D.bind(t);
-                const E = t.texParameteri.bind(t);
-                const L = t.deleteTexture.bind(t);
-                const T = t.framebufferTexture2D.bind(t);
-                let C = 0;
-                const M = [];
-                let B = false;
-                let D = 0;
-                let N = 0;
-                let A = 0;
-                let U = 4;
-                const k = new WeakMap();
-                let P = null;
-                let R = 0;
-                function H() {
-                  const e = M[C];
-                  if (e !== undefined) {
-                    return e;
-                  }
-                  try {
-                    return t.getParameter(t.TEXTURE_BINDING_2D);
-                  } catch (e) {
-                    return null;
-                  }
-                }
-                t.activeTexture = function (e) {
-                  const t = (e | 0) - a;
-                  if (t >= 0 && t < 128) {
-                    C = t;
-                  }
-                  return w(e);
-                };
-                t.bindTexture = function (e, t) {
-                  if (e === s) {
-                    M[C] = t || null;
-                  }
-                  return _(e, t);
-                };
-                t.bindBuffer = function (e, t) {
-                  if (e === d) {
-                    B = Boolean(t);
-                  }
-                  return b(e, t);
-                };
-                t.pixelStorei = function (e, t) {
-                  if (e === p) {
-                    D = t | 0;
-                  } else if (e === m) {
-                    N = t | 0;
-                  } else if (e === v) {
-                    A = t | 0;
-                  } else if (e === y) {
-                    U = t | 0 || 4;
-                  }
-                  return x(e, t);
-                };
-                t.texStorage2D = function (e, n, o, a, l) {
-                  if (
-                    e === s &&
-                    (o === f || o === u) &&
-                    a > 0 &&
-                    !(a & (a - 1)) &&
-                    l > 0 &&
-                    !(l & (l - 1)) &&
-                    Math.max(a, l) >= 1024 &&
-                    Math.min(a, l) >= 512
-                  ) {
-                    const t = H();
-                    if (t) {
-                      const s = i && Math.max(a, l) >= 4096 ? 2 : 1;
-                      const f = Math.max(1, a >> s);
-                      const u = Math.max(1, l >> s);
-                      const c = n > 1 ? Math.max(1, n - s) : 1;
-                      const d = a * l * 4 * (n > 1 ? 1.33 : 1);
-                      const p = f * u * 4 * (c > 1 ? 1.33 : 1);
-                      const m = Math.max(0, Math.round(d - p));
-                      k.set(t, {
-                        origW: a,
-                        origH: l,
-                        newW: f,
-                        newH: u,
-                        origLevels: n,
-                        newLevels: c,
-                        shift: s,
-                        savedBytes: m,
-                        gotMipShift: false,
-                      });
-                      r.downsampled++;
-                      r.liveCount++;
-                      r.savedBytes += m;
-                      r.liveSavedBytes += m;
-                      return g(e, c, o, f, u);
-                    }
-                  }
-                  return g.apply(t, arguments);
-                };
-                t.texSubImage2D = function (e, n, o, i, a, f, u, d, y, h) {
-                  if (e !== s) {
-                    return S.apply(t, arguments);
-                  }
-                  const w = H();
-                  const _ = w ? k.get(w) : null;
-                  if (!_) {
-                    return S.apply(t, arguments);
-                  }
-                  if (_.origLevels > 1) {
-                    if (n >= _.shift) {
-                      _.gotMipShift = true;
-                      const t = n - _.shift;
-                      if (t >= _.newLevels) {
-                        return;
-                      }
-                      if (arguments.length >= 10) {
-                        return S(e, t, o, i, a, f, u, d, y, h);
-                      } else {
-                        return S(e, t, o, i, a, f, u, d, y);
-                      }
-                    }
-                    if (n > 0 || _.gotMipShift) {
-                      r.mipSkipped++;
-                      return;
-                    }
-                  } else if (n !== 0) {
-                    r.mipSkipped++;
-                    return;
-                  }
-                  const b = o >> _.shift;
-                  const g = i >> _.shift;
-                  const E = Math.max(1, Math.min(_.newW - b, a >> _.shift));
-                  const L = Math.max(1, Math.min(_.newH - g, f >> _.shift));
-                  if (y == null) {
-                    return S(e, 0, b, g, E, L, u, d, null);
-                  }
-                  if (B || u !== l || d !== c || !ArrayBuffer.isView(y)) {
-                    r.fallbackSkips++;
-                    return;
-                  }
-                  const T =
-                    arguments.length >= 10 && typeof h == "number" ? h : 0;
-                  const C =
-                    y instanceof Uint8Array
-                      ? y
-                      : new Uint8Array(y.buffer, y.byteOffset, y.byteLength);
-                  const M =
-                    y instanceof Uint8Array
-                      ? T
-                      : T * (y.BYTES_PER_ELEMENT || 1);
-                  const I = U > 1 ? U : 1;
-                  const G = ((D > 0 ? D : a) * 4 + I - 1) & ~(I - 1);
-                  const W = M + N * G + A * 4;
-                  if (
-                    W < 0 ||
-                    W + (f > 0 ? (f - 1) * G + a * 4 : 0) > C.byteLength
-                  ) {
-                    r.fallbackSkips++;
-                    return;
-                  }
-                  const K = E * L * 4;
-                  O = K;
-                  if (!P || P.byteLength < O) {
-                    P = new Uint8Array(O);
-                  }
-                  if (R) {
-                    clearTimeout(R);
-                  }
-                  R = setTimeout(function () {
-                    P = null;
-                    R = 0;
-                  }, 4000);
-                  const X = P;
-                  var O;
-                  (function (e, t, n, o, i, r, s, a, l) {
-                    if (a === 1 && r << 1 <= n && s << 1 <= o) {
-                      for (let n = 0; n < s; n++) {
-                        let o = t + (n << 1) * l;
-                        let s = o + l;
-                        let a = (n * r) << 2;
-                        for (let t = 0; t < r; t++) {
-                          const t = e[o + 3];
-                          const n = e[o + 7];
-                          const r = e[s + 3];
-                          const l = e[s + 7];
-                          const f = t + n + r + l;
-                          if (f === 1020) {
-                            i[a] =
-                              (e[o] + e[o + 4] + e[s] + e[s + 4] + 2) >>> 2;
-                            i[a + 1] =
-                              (e[o + 1] +
-                                e[o + 5] +
-                                e[s + 1] +
-                                e[s + 5] +
-                                2) >>>
-                              2;
-                            i[a + 2] =
-                              (e[o + 2] +
-                                e[o + 6] +
-                                e[s + 2] +
-                                e[s + 6] +
-                                2) >>>
-                              2;
-                            i[a + 3] = 255;
-                          } else if (f === 0) {
-                            i[a] = 0;
-                            i[a + 1] = 0;
-                            i[a + 2] = 0;
-                            i[a + 3] = 0;
-                          } else {
-                            const u = f >>> 1;
-                            i[a] =
-                              ((e[o] * t +
-                                e[o + 4] * n +
-                                e[s] * r +
-                                e[s + 4] * l +
-                                u) /
-                                f) |
-                              0;
-                            i[a + 1] =
-                              ((e[o + 1] * t +
-                                e[o + 5] * n +
-                                e[s + 1] * r +
-                                e[s + 5] * l +
-                                u) /
-                                f) |
-                              0;
-                            i[a + 2] =
-                              ((e[o + 2] * t +
-                                e[o + 6] * n +
-                                e[s + 2] * r +
-                                e[s + 6] * l +
-                                u) /
-                                f) |
-                              0;
-                            i[a + 3] = (f + 2) >>> 2;
-                          }
-                          o += 8;
-                          s += 8;
-                          a += 4;
-                        }
-                      }
-                      return;
-                    }
-                    const f = 1 << a;
-                    const u = n - 1;
-                    const c = o - 1;
-                    const d = f * f;
-                    const p = d * 255;
-                    const m = a << 1;
-                    const v = d >>> 1;
-                    for (let n = 0; n < s; n++) {
-                      const o = n << a;
-                      let s = (n * r) << 2;
-                      for (let n = 0; n < r; n++) {
-                        const r = n << a;
-                        let d = 0;
-                        let y = 0;
-                        let h = 0;
-                        let w = 0;
-                        let _ = 0;
-                        let b = 0;
-                        let x = 0;
-                        for (let n = 0; n < f; n++) {
-                          const i = o + n;
-                          const s = t + (i <= c ? i : c) * l;
-                          for (let t = 0; t < f; t++) {
-                            const n = r + t;
-                            const o = s + ((n <= u ? n : u) << 2);
-                            const i = e[o + 3];
-                            w += i;
-                            if (i) {
-                              const t = e[o];
-                              const n = e[o + 1];
-                              const r = e[o + 2];
-                              d += t;
-                              y += n;
-                              h += r;
-                              _ += t * i;
-                              b += n * i;
-                              x += r * i;
-                            }
-                          }
-                        }
-                        if (w === p) {
-                          i[s] = (d + v) >>> m;
-                          i[s + 1] = (y + v) >>> m;
-                          i[s + 2] = (h + v) >>> m;
-                          i[s + 3] = 255;
-                        } else if (w === 0) {
-                          i[s] = 0;
-                          i[s + 1] = 0;
-                          i[s + 2] = 0;
-                          i[s + 3] = 0;
-                        } else {
-                          const e = w >>> 1;
-                          i[s] = ((_ + e) / w) | 0;
-                          i[s + 1] = ((b + e) / w) | 0;
-                          i[s + 2] = ((x + e) / w) | 0;
-                          i[s + 3] = (w + v) >>> m;
-                        }
-                        s += 4;
-                      }
-                    }
-                  })(C, W, a, f, X, E, L, _.shift, G);
-                  const q = D !== 0 || N !== 0 || A !== 0;
-                  if (q) {
-                    x(p, 0);
-                    x(m, 0);
-                    x(v, 0);
-                  }
-                  try {
-                    S(e, 0, b, g, E, L, u, d, X.subarray(0, K));
-                  } finally {
-                    if (q) {
-                      x(p, D);
-                      x(m, N);
-                      x(v, A);
-                    }
-                  }
-                  r.subCalls++;
-                };
-                t.texParameteri = function (e, t, n) {
-                  if (e === s && t === h) {
-                    const e = H();
-                    const t = e ? k.get(e) : null;
-                    if (t && n >= t.newLevels) {
-                      n = t.newLevels - 1;
-                    }
-                  }
-                  return E(e, t, n);
-                };
-                t.deleteTexture = function (e) {
-                  if (e && k.has(e)) {
-                    const t = k.get(e);
-                    k.delete(e);
-                    r.liveCount = Math.max(0, r.liveCount - 1);
-                    r.liveSavedBytes = Math.max(
-                      0,
-                      r.liveSavedBytes - t.savedBytes,
-                    );
-                  }
-                  return L(e);
-                };
-                t.framebufferTexture2D = function (e, n, o, i, s) {
-                  if (i && k.has(i)) {
-                    r.fboCollisions++;
-                  }
-                  return T.apply(t, arguments);
-                };
-                console.log(
-                  "[gfx] non-S3TC WebGL 2 texture downsampler active (" +
-                    r.reason +
-                    ")",
-                );
-              })(o);
-            }
-          } catch (e) {}
-          return o;
-        };
-      })();
-    </script>
-    <script>
-      (function () {
-        var _0x426804 = (
-          typeof self !== "undefined" && self.location && self.location.hostname
-            ? String(self.location.hostname)
-            : ""
-        ).toLowerCase();
-        var _0x3cf1e8 = ["d1qh2ou2210k6v.cloudfront.net"];
-        if (!_0x426804 || _0x3cf1e8.indexOf(_0x426804) === -1) {
-        }
-      })();
-      (function () {
-        const _0x2199ee = document.getElementById("ss-boot-screen");
-        const _0x20fccd = document.getElementById("ss-boot-progress");
-        const _0x419da2 = document.getElementById("ss-boot-pct");
-        const _0x24bc8b = document.getElementById("loading-text");
-        const _0x11a6a5 = document.getElementById("ss-boot-detail");
-        const _0x1601c6 = document.getElementById("unity-progress-bar-full");
-        let _0x5ca2ee = "boot";
-        let _0x44382b = 0;
-        let _0x28ec03 = 0;
-        let _0x47fe1d = 0;
-        let _0x1d463d = false;
-        let _0x318181 = 24;
-        let _0x854164 = false;
-        let _0x4c5cd4 = 0;
-        let _0x1e1c68 = 0;
-        let _0x52d0e6 = 0;
-        let _0xf70b90 = null;
-        let _0x508907 = 0;
-        let _0x4351ee = 0;
-        let _0x599f1b = performance.now();
-        const _0x38011f = Boolean(
-          window.matchMedia &&
-          window.matchMedia("(prefers-reduced-motion: reduce)").matches,
-        );
-        function _0x1c60d8(_0x39ccce, _0x20745b) {
-          if (_0x24bc8b && _0x39ccce !== undefined) {
-            _0x24bc8b.textContent = _0x39ccce;
-          }
-          if (_0x11a6a5 && _0x20745b !== undefined) {
-            _0x11a6a5.textContent = _0x20745b;
-          }
-        }
-        function _0x3d20cf(_0x455f0f) {
-          const _0x205709 = Math.min(100, Math.max(0, Number(_0x455f0f) || 0));
-          const _0x1dd02c = Math.round(_0x205709);
-          if (_0x20fccd) {
-            _0x20fccd.value = _0x205709;
-            _0x20fccd.setAttribute("aria-valuetext", _0x1dd02c + "%");
-            _0x20fccd.style.setProperty("--_ring-val", _0x205709.toFixed(2));
-            _0x20fccd.style.setProperty(
-              "--progress-value",
-              _0x205709.toFixed(2),
-            );
-          }
-          if (_0x1601c6) {
-            _0x1601c6.style.width = _0x205709.toFixed(1) + "%";
-          }
-          if (_0x419da2) {
-            _0x419da2.textContent = _0x1dd02c + "%";
-          }
-        }
-        function _0x36e02e(_0x427feb, _0x1c07a2) {
-          const _0x4b61ca = _0x1c07a2 !== undefined ? _0x1c07a2 : 100;
-          const _0x4dc547 = Math.min(
-            _0x4b61ca,
-            Math.max(0, Number(_0x427feb) || 0),
-          );
-          if (_0x4dc547 > _0x44382b) {
-            _0x44382b = _0x4dc547;
-          }
-        }
-        function _0x3744d0(_0x1059b0) {
-          const _0x58bb6e = ++_0x508907;
-          let _0x3ff3a2 = _0x1059b0 || 2;
-          function _0x3f8ba7() {
-            if (_0x58bb6e !== _0x508907) {
-              return;
-            }
-            if (--_0x3ff3a2 > 0) {
-              requestAnimationFrame(_0x3f8ba7);
-              return;
-            }
-            if (_0x2199ee) {
-              _0x2199ee.classList.add("ss-boot-hidden");
-            }
-          }
-          requestAnimationFrame(_0x3f8ba7);
-        }
-        function _0x2ce2d0() {
-          if (_0x4351ee || _0x5ca2ee === "done" || _0x5ca2ee === "intro") {
-            return;
-          }
-          _0x599f1b = performance.now();
-          _0x4351ee = requestAnimationFrame(_0x2a52bb);
-        }
-        function _0x2a52bb(_0x4ba40f) {
-          _0x4351ee = 0;
-          if (_0x5ca2ee === "done" || _0x5ca2ee === "intro") {
-            return;
-          }
-          const _0x35b1ca = Math.min(
-            0.05,
-            Math.max(0.001, (_0x4ba40f - _0x599f1b) / 1000),
-          );
-          _0x599f1b = _0x4ba40f;
-          if (_0x5ca2ee === "boot" && _0x1d463d && _0x44382b < 29) {
-            const _0x2c449d = (29 - _0x44382b) * 0.22;
-            _0x44382b = Math.min(29, _0x44382b + _0x2c449d * _0x35b1ca);
-          } else if (_0x5ca2ee === "premenu" && _0x44382b < 97.5) {
-            const _0x2e1fbf =
-              _0x44382b < 78 ? 0.65 : (97.5 - _0x44382b) * 0.085;
-            _0x44382b = Math.min(97.5, _0x44382b + _0x2e1fbf * _0x35b1ca);
-          } else if (_0x5ca2ee === "intro_wait" && _0x44382b < 98) {
-            _0x44382b = Math.min(
-              98,
-              _0x44382b + (98 - _0x44382b) * 0.25 * _0x35b1ca,
-            );
-          } else if (_0x5ca2ee === "menuload") {
-            if (_0x854164) {
-              if (_0x44382b < 97) {
-                const _0x49e305 = (97 - _0x44382b) * 0.24;
-                _0x44382b = Math.min(97, _0x44382b + _0x49e305 * _0x35b1ca);
-              }
-            } else if (_0x44382b < 99) {
-              const _0x68687f = (99 - _0x44382b) * 0.22;
-              _0x44382b = Math.min(99, _0x44382b + _0x68687f * _0x35b1ca);
-            }
-          }
-          const _0x575f3f = _0x44382b - _0x28ec03;
-          if (_0x575f3f > 0.01) {
-            if (_0x5ca2ee === "finishing" || _0x5ca2ee === "intro_finish") {
-              const _0x2c9d58 = _0x38011f
-                ? 300
-                : Math.min(95, Math.max(48, _0x575f3f * 5.5));
-              _0x28ec03 = Math.min(
-                _0x44382b,
-                _0x28ec03 + _0x2c9d58 * _0x35b1ca,
-              );
-            } else {
-              const _0x551b17 = _0x38011f
-                ? 120
-                : Math.min(26, Math.max(7, _0x575f3f * 2));
-              _0x28ec03 = Math.min(
-                _0x44382b,
-                _0x28ec03 + _0x551b17 * _0x35b1ca,
-              );
-            }
-          }
-          _0x3d20cf(_0x28ec03);
-          if (_0x5ca2ee === "intro_finish" && _0x28ec03 >= 99.6) {
-            _0x28ec03 = 100;
-            _0x3d20cf(100);
-            _0x5ca2ee = "intro";
-            _0x3744d0(2);
-            return;
-          }
-          if (_0x5ca2ee === "finishing" && _0x28ec03 >= 99.6) {
-            _0x28ec03 = 100;
-            _0x3d20cf(100);
-            _0x5ca2ee = "done";
-            _0x3744d0(2);
-            return;
-          }
-          _0x4351ee = requestAnimationFrame(_0x2a52bb);
-        }
-        function _0x2986fd(_0x5dd113, _0x484055, _0x569241) {
-          _0x508907++;
-          if (_0x2199ee) {
-            _0x2199ee.classList.remove("ss-boot-hidden");
-          }
-          _0x28ec03 = Math.max(0, _0x569241 || 0);
-          _0x44382b = Math.max(_0x28ec03, _0x569241 || 0);
-          _0x1c60d8(_0x5dd113, _0x484055);
-          _0x3d20cf(_0x28ec03);
-          _0x2ce2d0();
-        }
-        window.__ssUpdateBootUI = function (_0x4d3d8c, _0x28f158) {
-          if (_0x5ca2ee !== "boot") {
-            return;
-          }
-          if (_0x4d3d8c !== undefined) {
-            const _0xc949a1 = Math.min(
-              4,
-              Math.max(0, (Number(_0x4d3d8c) / 15) * 4),
-            );
-            _0x36e02e(_0xc949a1, 4);
-          }
-          if (_0x28f158 !== undefined) {
-            _0x1c60d8(_0x28f158, "verifying shell");
-          }
-          _0x2ce2d0();
-        };
-        const _0x16cd66 = window.fetch;
-        if (typeof _0x16cd66 === "function") {
-          window.fetch = function (_0x3b7dbe, _0x4e2641) {
-            const _0x4241a5 =
-              typeof _0x3b7dbe === "string"
-                ? _0x3b7dbe
-                : (_0x3b7dbe && _0x3b7dbe.url) || "";
-            const _0x3f3156 = _0x16cd66.apply(this, arguments);
-            if (
-              (_0x5ca2ee === "premenu" || _0x5ca2ee === "menuload") &&
-              /StreamingAssets\/aa\//i.test(_0x4241a5)
-            ) {
-              _0x3f3156
-                .then(function (_0xf94ff5) {
-                  try {
-                    if (!_0xf94ff5 || !_0xf94ff5.ok || !_0xf94ff5.headers) {
-                      return;
-                    }
-                    const _0x3504a5 = parseInt(
-                      _0xf94ff5.headers.get("content-length") || "0",
-                      10,
-                    );
-                    if (!(_0x3504a5 > 0)) {
-                      return;
-                    }
-                    _0x4c5cd4 += _0x3504a5;
-                    if (_0x5ca2ee === "premenu") {
-                      const _0xe45d28 = _0x4c5cd4 - _0x1e1c68;
-                      const _0x2b4583 = Math.min(1, _0xe45d28 / 1971322880);
-                      _0x36e02e(44 + _0x2b4583 * 38, 82);
-                      _0x1c60d8(
-                        "Loading core archives…",
-                        Math.round(_0xe45d28 / 1048576) + " MB",
-                      );
-                      _0x2ce2d0();
-                    } else if (_0x5ca2ee === "menuload") {
-                      const _0x4b2d78 = _0x4c5cd4 - _0x52d0e6;
-                      if (_0x854164) {
-                        const _0x4b86da = Math.min(1, _0x4b2d78 / 41943040);
-                        _0x36e02e(10 + _0x4b86da * 80, 92);
-                      } else {
-                        const _0x29c0e4 = Math.min(1, _0x4b2d78 / 26214400);
-                        _0x36e02e(84 + _0x29c0e4 * 12, 96);
-                      }
-                      _0x1c60d8(
-                        "Loading title menu…",
-                        (_0x4b2d78 / 1048576).toFixed(1) + " MB",
-                      );
-                      _0x2ce2d0();
-                    }
-                  } catch (_0x4a9ee3) {}
-                })
-                .catch(function () {});
-            }
-            return _0x3f3156;
-          };
-        }
-        window.__ssNotifyBootStage = function (_0x2afbc9) {
-          if (_0x2afbc9 === "premenu-scene-started") {
-            if (
-              _0x5ca2ee === "boot" ||
-              _0x5ca2ee === "pass2" ||
-              _0x5ca2ee === "premenu"
-            ) {
-              _0x5ca2ee = "intro_wait";
-              _0x36e02e(84, 93);
-              _0x2ce2d0();
-              if (_0xf70b90) {
-                clearTimeout(_0xf70b90);
-              }
-              _0xf70b90 = setTimeout(function () {
-                _0xf70b90 = null;
-                if (_0x5ca2ee !== "intro_wait") {
-                  return;
-                }
-                _0x5ca2ee = "intro_finish";
-                _0x44382b = 100;
-                _0x1c60d8("Loading core archives…", "ready");
-                _0x2ce2d0();
-              }, 160);
-            }
-          } else if (_0x2afbc9 === "menu-title-loading") {
-            if (_0x5ca2ee === "done" || _0x5ca2ee === "finishing") {
-              return;
-            }
-            if (_0xf70b90) {
-              clearTimeout(_0xf70b90);
-              _0xf70b90 = null;
-            }
-            _0x52d0e6 = _0x4c5cd4;
-            if (
-              _0x5ca2ee === "intro" ||
-              (_0x2199ee && _0x2199ee.classList.contains("ss-boot-hidden"))
-            ) {
-              _0x854164 = true;
-              _0x5ca2ee = "menuload";
-              _0x2986fd("Loading title menu…", "preparing menu", 2);
-              _0x36e02e(14, 94);
-            } else {
-              _0x854164 = false;
-              _0x508907++;
-              if (_0x2199ee) {
-                _0x2199ee.classList.remove("ss-boot-hidden");
-              }
-              _0x5ca2ee = "menuload";
-              _0x36e02e(Math.max(_0x44382b + 1, 86), 97);
-              _0x1c60d8("Loading title menu…", "preparing menu");
-              _0x2ce2d0();
-            }
-          } else if (_0x2afbc9 === "menu-title-ready") {
-            if (_0xf70b90) {
-              clearTimeout(_0xf70b90);
-              _0xf70b90 = null;
-            }
-            _0x5ca2ee = "finishing";
-            _0x44382b = 100;
-            _0x1c60d8("Loading title menu…", "ready");
-            _0x2ce2d0();
-          }
-        };
-        window.__ssOnEngineCreated = function () {
-          if (_0x5ca2ee === "boot" || _0x5ca2ee === "pass2") {
-            _0x5ca2ee = "premenu";
-            _0x1e1c68 = _0x4c5cd4;
-            _0x36e02e(44, 84);
-            _0x1c60d8("Loading core archives…", "loading bundles");
-            _0x2ce2d0();
-          }
-        };
-        window.__ssSetBootProgress = function (_0x1515b4) {
-          if (_0x5ca2ee !== "boot" && _0x5ca2ee !== "pass2") {
-            return;
-          }
-          const _0x697d73 = Math.min(1, Math.max(0, Number(_0x1515b4) || 0));
-          if (_0x5ca2ee === "boot") {
-            if (_0x697d73 > _0x47fe1d) {
-              _0x47fe1d = _0x697d73;
-            }
-            if (_0x47fe1d >= 0.45 && _0x697d73 < _0x47fe1d - 0.12) {
-              _0x5ca2ee = "pass2";
-              _0x318181 = Math.max(24, _0x44382b);
-              _0x36e02e(
-                _0x318181 + _0x697d73 * Math.max(12, 44 - _0x318181),
-                45,
-              );
-              _0x1c60d8("Loading game data…", "streaming core pack");
-              _0x2ce2d0();
-              return;
-            }
-            const _0x234b7d = Math.min(1, _0x697d73 / 0.9);
-            _0x36e02e(4 + _0x234b7d * 14, 18);
-            if (_0x697d73 >= 0.89) {
-              _0x1d463d = true;
-              _0x1c60d8("Loading engine…", "compiling runtime");
-            } else {
-              _0x1c60d8("Loading engine…", "downloading runtime");
-            }
-            _0x2ce2d0();
-          } else if (_0x5ca2ee === "pass2") {
-            _0x36e02e(_0x318181 + _0x697d73 * Math.max(12, 44 - _0x318181), 45);
-            _0x1c60d8("Loading game data…", "streaming core pack");
-            _0x2ce2d0();
-          }
-        };
-        _0x3d20cf(0);
-        _0x2ce2d0();
-      })();
-      const loadingText = document.querySelector("#loading-text");
-      let unityInstance = null;
-      function unityShowBanner(_0x9c66e7, _0x2f5c74) {
-        if (window.ssTrackBanner) {
-          try {
-            window.ssTrackBanner(_0x9c66e7, _0x2f5c74);
-          } catch (_0xc30cca) {}
-        }
-        const _0x13d7e3 = document.querySelector("#unity-warning");
-        const _0x123c06 = document.createElement("div");
-        _0x123c06.textContent = String(_0x9c66e7 == null ? "" : _0x9c66e7);
-        _0x123c06.style =
-          _0x2f5c74 == "error"
-            ? "border-left:3px solid #d15858;padding:6px 8px;margin:4px 0;"
-            : _0x2f5c74 == "warning"
-              ? "border-left:3px solid #d8a964;padding:6px 8px;margin:4px 0;"
-              : "padding:6px 8px;";
-        _0x13d7e3.appendChild(_0x123c06);
-        _0x13d7e3.style.display = "block";
-        console.log("[BANNER:" + _0x2f5c74 + "] " + _0x9c66e7);
+      } else if (level !== 0) {
+        stats.mipSkipped++;
+        return;
       }
-      const STREAMING_ASSETS_URL =
-        "https://ss-assets.30nnguyen.workers.dev/StreamingAssets";
-      const STREAMING_ASSETS_FALLBACK_URL =
-        "https://objectstorage.uk-london-1.oraclecloud.com/n/lrrntbkpcfy3/b/silksong-assets/o/StreamingAssets";
-      const buildUrl = "Build";
-      const config = {
-        dataUrl: buildUrl + "/w-pt.data.unityweb",
-        frameworkUrl: buildUrl + "/w-pt.framework.js.unityweb",
-        codeUrl: buildUrl + "/w-pt.wasm.unityweb",
-        streamingAssetsUrl: STREAMING_ASSETS_URL,
-        companyName: "",
-        productName: "",
-        productVersion: "1.0",
-        showBanner: unityShowBanner,
-        cacheControl: function (_0x5ee9fa) {
-          return "no-store";
-        },
+
+      const dx = xoffset >> info.shift;
+      const dy = yoffset >> info.shift;
+      const dw = Math.max(1, Math.min(info.newW - dx, width >> info.shift));
+      const dh = Math.max(1, Math.min(info.newH - dy, height >> info.shift));
+      if (pixels == null) {
+        return origTexSubImage2D(target, 0, dx, dy, dw, dh, format, type, null);
+      }
+      if (pboBound || format !== RGBA || type !== UNSIGNED_BYTE || !ArrayBuffer.isView(pixels)) {
+        stats.fallbackSkips++;
+        return;
+      }
+      const elemOff = (arguments.length >= 10 && typeof srcOffset === "number") ? srcOffset : 0;
+      const srcU8 = (pixels instanceof Uint8Array)
+        ? pixels
+        : new Uint8Array(pixels.buffer, pixels.byteOffset, pixels.byteLength);
+      const baseOff = (pixels instanceof Uint8Array) ? elemOff : (elemOff * (pixels.BYTES_PER_ELEMENT || 1));
+      const rowPx = unpackRowLength > 0 ? unpackRowLength : width;
+      const rawRowBytes = rowPx * 4;
+      const align = unpackAlignment > 1 ? unpackAlignment : 1;
+      const rowStride = (rawRowBytes + align - 1) & ~(align - 1);
+      const byteStart = baseOff + unpackSkipRows * rowStride + unpackSkipPixels * 4;
+      const neededEnd = byteStart + (height > 0 ? (height - 1) * rowStride + width * 4 : 0);
+      if (byteStart < 0 || neededEnd > srcU8.byteLength) {
+        stats.fallbackSkips++;
+        return;
+      }
+      const dstBytes = dw * dh * 4;
+      const dstBuf = getScratch(dstBytes);
+      downsampleRGBA(srcU8, byteStart, width, height, dstBuf, dw, dh, info.shift, rowStride);
+      const needResetUnpack = unpackRowLength !== 0 || unpackSkipRows !== 0 || unpackSkipPixels !== 0;
+      if (needResetUnpack) {
+        origPixelStorei(UNPACK_ROW_LENGTH, 0);
+        origPixelStorei(UNPACK_SKIP_ROWS, 0);
+        origPixelStorei(UNPACK_SKIP_PIXELS, 0);
+      }
+      try {
+        origTexSubImage2D(target, 0, dx, dy, dw, dh, format, type, dstBuf.subarray(0, dstBytes));
+      } finally {
+        if (needResetUnpack) {
+          origPixelStorei(UNPACK_ROW_LENGTH, unpackRowLength);
+          origPixelStorei(UNPACK_SKIP_ROWS, unpackSkipRows);
+          origPixelStorei(UNPACK_SKIP_PIXELS, unpackSkipPixels);
+        }
+      }
+      stats.subCalls++;
+    };
+    gl.texParameteri = function (target, pname, param) {
+      if (target === TEXTURE_2D && pname === TEXTURE_MAX_LEVEL) {
+        const tex = currentTex2D();
+        const info = tex ? tracked.get(tex) : null;
+        if (info && param >= info.newLevels) param = info.newLevels - 1;
+      }
+      return origTexParameteri(target, pname, param);
+    };
+    gl.deleteTexture = function (tex) {
+      if (tex && tracked.has(tex)) {
+        const info = tracked.get(tex);
+        tracked.delete(tex);
+        stats.liveCount = Math.max(0, stats.liveCount - 1);
+        stats.liveSavedBytes = Math.max(0, stats.liveSavedBytes - info.savedBytes);
+      }
+      return origDeleteTex(tex);
+    };
+    gl.framebufferTexture2D = function (target, attachment, textarget, texture, level) {
+      if (texture && tracked.has(texture)) stats.fboCollisions++;
+      return origFboTex2D.apply(gl, arguments);
+    };
+    console.log("[gfx] non-S3TC WebGL 2 texture downsampler active (" + stats.reason + ")");
+  }
+
+  HTMLCanvasElement.prototype.getContext = function (type) {
+    const ctx = origGetContext.apply(this, arguments);
+    try {
+      if (ctx && this.id === "unity-canvas" && String(type || "").toLowerCase() === "webgl2") {
+        installNonS3tcDownsampler(ctx);
+      }
+    } catch (_) {}
+    return ctx;
+  };
+})();
+// ------------------------------------------------------------------------------------
+</script>
+<script>
+(function () {
+  const bootScreen = document.getElementById("ss-boot-screen");
+  const progressRing = document.getElementById("ss-boot-progress");
+  const pctEl = document.getElementById("ss-boot-pct");
+  const loadingText = document.getElementById("loading-text");
+  const detailEl = document.getElementById("ss-boot-detail");
+  const progressBarFull = document.getElementById("unity-progress-bar-full");
+
+  // Strictly monotonic, single-source-of-truth linear progress controller.
+  // Drives both the circular ring (--_ring-val) and numeric text (#ss-boot-pct)
+  // together on the exact same animation frame so they can never disagree.
+  let phase = "boot"; // 'boot' | 'pass2' | 'premenu' | 'intro_wait' | 'intro_finish' | 'intro' | 'menuload' | 'finishing' | 'done'
+  let targetPct = 0;
+  let displayedPct = 0;
+  let maxPass1P = 0;
+  let pass1Done = false;
+  let pass2BasePct = 24;
+  let menuloadFresh = false;
+  let aaBytesLoaded = 0;
+  let gapABaseBytes = 0;
+  let gapBBaseBytes = 0;
+  let introWaitTimer = null;
+  let hideToken = 0;
+  let rafId = 0;
+  let lastTick = performance.now();
+  const reducedMotion = Boolean(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+  function setLabels(caption, detail) {
+    if (loadingText && caption !== undefined) loadingText.textContent = caption;
+    if (detailEl && detail !== undefined) detailEl.textContent = detail;
+  }
+
+  function renderPct(val) {
+    const clamped = Math.min(100, Math.max(0, Number(val) || 0));
+    const rounded = Math.round(clamped);
+    if (progressRing) {
+      progressRing.value = clamped;
+      progressRing.setAttribute("aria-valuetext", rounded + "%");
+      progressRing.style.setProperty("--_ring-val", clamped.toFixed(2));
+      progressRing.style.setProperty("--progress-value", clamped.toFixed(2));
+    }
+    if (progressBarFull) progressBarFull.style.width = clamped.toFixed(1) + "%";
+    if (pctEl) pctEl.textContent = rounded + "%";
+  }
+
+  function advanceTarget(nextVal, ceiling) {
+    const cap = ceiling !== undefined ? ceiling : 100;
+    const clamped = Math.min(cap, Math.max(0, Number(nextVal) || 0));
+    if (clamped > targetPct) targetPct = clamped;
+  }
+
+  function fadeOutAfterFrames(frames) {
+    const token = ++hideToken;
+    let remaining = frames || 2;
+    function step() {
+      if (token !== hideToken) return;
+      if (--remaining > 0) {
+        requestAnimationFrame(step);
+        return;
+      }
+      if (bootScreen) bootScreen.classList.add("ss-boot-hidden");
+    }
+    requestAnimationFrame(step);
+  }
+
+  function ensureLoop() {
+    if (rafId || phase === "done" || phase === "intro") return;
+    lastTick = performance.now();
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function tick(now) {
+    rafId = 0;
+    if (phase === "done" || phase === "intro") return;
+    const dt = Math.min(0.05, Math.max(0.001, (now - lastTick) / 1000));
+    lastTick = now;
+
+    // Continuous asymptotic CPU-work creep (never hits a hard wall on slow cold loads)
+    if (phase === "boot" && pass1Done && targetPct < 29) {
+      const creep = (29 - targetPct) * 0.22;
+      targetPct = Math.min(29, targetPct + creep * dt);
+    } else if (phase === "premenu" && targetPct < 97.5) {
+      const creep = targetPct < 78 ? 0.65 : (97.5 - targetPct) * 0.085;
+      targetPct = Math.min(97.5, targetPct + creep * dt);
+    } else if (phase === "intro_wait" && targetPct < 98) {
+      targetPct = Math.min(98, targetPct + (98 - targetPct) * 0.25 * dt);
+    } else if (phase === "menuload") {
+      if (menuloadFresh) {
+        if (targetPct < 97) {
+          const creep = (97 - targetPct) * 0.24;
+          targetPct = Math.min(97, targetPct + creep * dt);
+        }
+      } else if (targetPct < 99.0) {
+        const creep = (99.0 - targetPct) * 0.22;
+        targetPct = Math.min(99.0, targetPct + creep * dt);
+      }
+    }
+
+    // Bounded linear constant-velocity slew so displayedPct never jumps wildly
+    const gap = targetPct - displayedPct;
+    if (gap > 0.01) {
+      if (phase === "finishing" || phase === "intro_finish") {
+        const fastRate = reducedMotion ? 300 : Math.min(95, Math.max(48, gap * 5.5));
+        displayedPct = Math.min(targetPct, displayedPct + fastRate * dt);
+      } else {
+        const rate = reducedMotion ? 120 : Math.min(26, Math.max(7, gap * 2.0));
+        displayedPct = Math.min(targetPct, displayedPct + rate * dt);
+      }
+    }
+
+    renderPct(displayedPct);
+
+    if (phase === "intro_finish" && displayedPct >= 99.6) {
+      displayedPct = 100;
+      renderPct(100);
+      phase = "intro";
+      fadeOutAfterFrames(2);
+      return;
+    }
+    if (phase === "finishing" && displayedPct >= 99.6) {
+      displayedPct = 100;
+      renderPct(100);
+      phase = "done";
+      fadeOutAfterFrames(2);
+      return;
+    }
+
+    rafId = requestAnimationFrame(tick);
+  }
+
+  function revealFreshLoader(caption, detail, startPct) {
+    hideToken++;
+    if (bootScreen) bootScreen.classList.remove("ss-boot-hidden");
+    displayedPct = Math.max(0, startPct || 0);
+    targetPct = Math.max(displayedPct, startPct || 0);
+    setLabels(caption, detail);
+    renderPct(displayedPct);
+    ensureLoop();
+  }
+
+  window.__ssUpdateBootUI = function (pct, caption) {
+    if (phase !== "boot") return;
+    if (pct !== undefined) {
+      const scaled = Math.min(4, Math.max(0, (Number(pct) / 15) * 4));
+      advanceTarget(scaled, 4);
+    }
+    if (caption !== undefined) setLabels(caption, "verifying shell");
+    ensureLoop();
+  };
+
+  // Non-intrusive StreamingAssets byte observer (Content-Length header only, zero body clone RAM)
+  const rawFetch = window.fetch;
+  if (typeof rawFetch === "function") {
+    window.fetch = function (input, init) {
+      const url = typeof input === "string" ? input : (input && input.url) || "";
+      const p = rawFetch.apply(this, arguments);
+      if ((phase === "premenu" || phase === "menuload") && /StreamingAssets\/aa\//i.test(url)) {
+        p.then(function (res) {
+          try {
+            if (!res || !res.ok || !res.headers) return;
+            const cl = parseInt(res.headers.get("content-length") || "0", 10);
+            if (!(cl > 0)) return;
+            aaBytesLoaded += cl;
+            if (phase === "premenu") {
+              const streamed = aaBytesLoaded - gapABaseBytes;
+              const frac = Math.min(1, streamed / (1880 * 1048576));
+              advanceTarget(44 + frac * 38, 82);
+              setLabels("Loading core archives…", Math.round(streamed / 1048576) + " MB");
+              ensureLoop();
+            } else if (phase === "menuload") {
+              const streamed = aaBytesLoaded - gapBBaseBytes;
+              if (menuloadFresh) {
+                const frac = Math.min(1, streamed / (40 * 1048576));
+                advanceTarget(10 + frac * 80, 92);
+              } else {
+                const frac = Math.min(1, streamed / (25 * 1048576));
+                advanceTarget(84 + frac * 12, 96);
+              }
+              setLabels("Loading title menu…", (streamed / 1048576).toFixed(1) + " MB");
+              ensureLoop();
+            }
+          } catch (_) {}
+        }).catch(function () {});
+      }
+      return p;
+    };
+  }
+
+  window.__ssNotifyBootStage = function (stage) {
+    if (stage === "premenu-scene-started") {
+      if (phase === "boot" || phase === "pass2" || phase === "premenu") {
+        phase = "intro_wait";
+        advanceTarget(84, 93);
+        ensureLoop();
+        if (introWaitTimer) clearTimeout(introWaitTimer);
+        // Wait briefly to see if returning-user menu-title-loading immediately follows (~30ms).
+        // If not, Language Select is active on first launch: finish to 100% and reveal it cleanly.
+        introWaitTimer = setTimeout(function () {
+          introWaitTimer = null;
+          if (phase !== "intro_wait") return;
+          phase = "intro_finish";
+          targetPct = 100;
+          setLabels("Loading core archives…", "ready");
+          ensureLoop();
+        }, 160);
+      }
+    } else if (stage === "menu-title-loading") {
+      if (phase === "done" || phase === "finishing") return;
+      if (introWaitTimer) { clearTimeout(introWaitTimer); introWaitTimer = null; }
+      gapBBaseBytes = aaBytesLoaded;
+      if (phase === "intro" || (bootScreen && bootScreen.classList.contains("ss-boot-hidden"))) {
+        // Returning from first-run Language Select: start a clean 0->100% menu loader
+        menuloadFresh = true;
+        phase = "menuload";
+        revealFreshLoader("Loading title menu…", "preparing menu", 2);
+        advanceTarget(14, 94);
+      } else {
+        // Seamless single-bar continuation on returning runs (no jump to 100% / reset to 4%!)
+        menuloadFresh = false;
+        hideToken++;
+        if (bootScreen) bootScreen.classList.remove("ss-boot-hidden");
+        phase = "menuload";
+        advanceTarget(Math.max(targetPct + 1, 86), 97);
+        setLabels("Loading title menu…", "preparing menu");
+        ensureLoop();
+      }
+    } else if (stage === "menu-title-ready") {
+      if (introWaitTimer) { clearTimeout(introWaitTimer); introWaitTimer = null; }
+      phase = "finishing";
+      targetPct = 100;
+      setLabels("Loading title menu…", "ready");
+      ensureLoop();
+    }
+  };
+
+  window.__ssOnEngineCreated = function () {
+    if (phase === "boot" || phase === "pass2") {
+      phase = "premenu";
+      gapABaseBytes = aaBytesLoaded;
+      advanceTarget(44, 84);
+      setLabels("Loading core archives…", "loading bundles");
+      ensureLoop();
+    }
+  };
+
+  window.__ssSetBootProgress = function (p) {
+    if (phase !== "boot" && phase !== "pass2") return;
+    const clampedP = Math.min(1, Math.max(0, Number(p) || 0));
+    if (phase === "boot") {
+      if (clampedP > maxPass1P) maxPass1P = clampedP;
+      // Unity's loader starts a second 0..1 progress pass for the 483 MB core preload pack.
+      // Detect that reset and continue smoothly forward instead of jumping backwards!
+      if (maxPass1P >= 0.45 && clampedP < maxPass1P - 0.12) {
+        phase = "pass2";
+        pass2BasePct = Math.max(24, targetPct);
+        advanceTarget(pass2BasePct + clampedP * Math.max(12, 44 - pass2BasePct), 45);
+        setLabels("Loading game data…", "streaming core pack");
+        ensureLoop();
+        return;
+      }
+      const frac = Math.min(1, clampedP / 0.9);
+      advanceTarget(4 + frac * 14, 18);
+      if (clampedP >= 0.89) {
+        pass1Done = true;
+        setLabels("Loading engine…", "compiling runtime");
+      } else {
+        setLabels("Loading engine…", "downloading runtime");
+      }
+      ensureLoop();
+    } else if (phase === "pass2") {
+      advanceTarget(pass2BasePct + clampedP * Math.max(12, 44 - pass2BasePct), 45);
+      setLabels("Loading game data…", "streaming core pack");
+      ensureLoop();
+    }
+  };
+
+  renderPct(0);
+  ensureLoop();
+})();
+
+const loadingText = document.querySelector("#loading-text");
+let unityInstance = null;
+
+function unityShowBanner(msg, type){
+  if (window.ssTrackBanner) try { window.ssTrackBanner(msg, type); } catch(e){}
+  const w = document.querySelector("#unity-warning");
+  const div = document.createElement('div');
+  div.textContent = String(msg == null ? "" : msg);
+  div.style = (type=='error') ? 'border-left:3px solid #d15858;padding:6px 8px;margin:4px 0;' :
+              (type=='warning') ? 'border-left:3px solid #d8a964;padding:6px 8px;margin:4px 0;' : 'padding:6px 8px;';
+  w.appendChild(div); w.style.display='block';
+  console.log("[BANNER:"+type+"] "+msg);
+}
+
+const STREAMING_ASSETS_URL = "StreamingAssets";
+const STREAMING_ASSETS_FALLBACK_URL = "";
+const STREAMING_ASSETS_TERTIARY_PATH = "";
+const buildUrl = "Build";
+const config = {
+  dataUrl: buildUrl + "/w-pt.data.unityweb",
+  frameworkUrl: buildUrl + "/w-pt.framework.js.unityweb",
+  codeUrl: buildUrl + "/w-pt.wasm.unityweb",
+  streamingAssetsUrl: STREAMING_ASSETS_URL,
+  companyName: "",
+  productName: "",
+  productVersion: "1.0",
+  showBanner: unityShowBanner,
+  cacheControl: function (url) { return "no-store"; },
+};
+
+async function resolveStreamingAssetsHost() {
+  const hostMgr = window.__ssAssetHost || (window.SSOfflineCore && window.SSOfflineCore.assetHost);
+  if (hostMgr && STREAMING_ASSETS_URL !== "StreamingAssets") {
+    hostMgr.setPrimaryBase(STREAMING_ASSETS_URL);
+  }
+  const tertiaryBaseUrl = STREAMING_ASSETS_TERTIARY_PATH && /^https?:\/\//i.test(window.location.href)
+    ? new URL(STREAMING_ASSETS_TERTIARY_PATH.replace(/^\/+|\/+$/g, ""), window.location.href).href.replace(/\/+$/, "")
+    : "";
+  if ((!STREAMING_ASSETS_FALLBACK_URL && !tertiaryBaseUrl) || STREAMING_ASSETS_URL === "StreamingAssets") return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  try {
+    const savedTier = typeof sessionStorage !== "undefined" ? sessionStorage.getItem("ss_asset_host_tier") : null;
+    const hmTier = hostMgr && hostMgr.getState ? hostMgr.getState().activeTier : null;
+    if ((savedTier === "cf-fb" || hmTier === "cf-fb") && tertiaryBaseUrl) {
+      config.streamingAssetsUrl = tertiaryBaseUrl;
+      window.__ssActiveAssetBase = tertiaryBaseUrl;
+      if (hostMgr && hostMgr.markTierFailed) hostMgr.markTierFailed("oci", "sticky_session");
+      return;
+    }
+    if ((savedTier === "oci" || (hostMgr && hostMgr.isPreferringFallback()) ||
+        (typeof sessionStorage !== "undefined" && sessionStorage.getItem("ss_asset_host_fb") === "1")) &&
+        STREAMING_ASSETS_FALLBACK_URL) {
+      config.streamingAssetsUrl = STREAMING_ASSETS_FALLBACK_URL;
+      window.__ssActiveAssetBase = STREAMING_ASSETS_FALLBACK_URL;
+      if (hostMgr) hostMgr.markPrimaryFailed("sticky_session");
+      return;
+    }
+  } catch (_) {}
+  async function probeSettingsJson(url, timeoutMs, crossOrigin) {
+    const t0 = performance.now();
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (_) {} }, timeoutMs) : null;
+    try {
+      const fetchInit = {
+        mode: crossOrigin ? "cors" : "same-origin",
+        credentials: crossOrigin ? "omit" : "same-origin",
+        cache: "no-store",
+        signal: ctrl ? ctrl.signal : undefined,
+        __ssHostProbe: true,
       };
-      async function resolveStreamingAssetsHost() {
-        const _0x1b460f =
-          window.__ssAssetHost ||
-          (window.SSOfflineCore && window.SSOfflineCore.assetHost);
-        if (_0x1b460f && STREAMING_ASSETS_URL !== "StreamingAssets") {
-          _0x1b460f.setPrimaryBase(STREAMING_ASSETS_URL);
+      const res = await fetch(url, fetchInit);
+      if (!res || !res.ok) return { ok: false, reason: "http_" + (res ? res.status : 0), elapsed: performance.now() - t0 };
+      const ct = String((res.headers && res.headers.get("content-type")) || "").toLowerCase();
+      if (ct.includes("text/html") || ct.includes("xhtml")) {
+        return { ok: false, reason: "html_block_page", elapsed: performance.now() - t0 };
+      }
+      const txt = await res.text();
+      if (/^\s*(?:<!doctype\s+html\b|<html\b|<head\b)/i.test(txt)) {
+        return { ok: false, reason: "html_body", elapsed: performance.now() - t0 };
+      }
+      const parsed = JSON.parse(txt);
+      const valid = Boolean(parsed && (parsed.m_CatalogLocations || parsed.m_BuildTarget || parsed.m_ProfileEvents !== undefined));
+      return { ok: valid, reason: valid ? "ok" : "invalid_json", elapsed: performance.now() - t0 };
+    } catch (e) {
+      const name = (e && e.name) || "";
+      return { ok: false, reason: name === "AbortError" ? "timeout" : "network_err", elapsed: performance.now() - t0 };
+    } finally {
+      if (tid) clearTimeout(tid);
+    }
+  }
+  const p1 = await probeSettingsJson(STREAMING_ASSETS_URL.replace(/\/+$/, "") + "/aa/settings.json", 2800, true);
+  if (p1.ok) {
+    window.__ssActiveAssetBase = STREAMING_ASSETS_URL;
+    if (hostMgr) hostMgr.markPrimaryHealthy(STREAMING_ASSETS_URL);
+    return;
+  }
+  const p2 = STREAMING_ASSETS_FALLBACK_URL
+    ? await probeSettingsJson(STREAMING_ASSETS_FALLBACK_URL.replace(/\/+$/, "") + "/aa/settings.json", 3500, true)
+    : { ok: false, reason: "no_fallback" };
+  if (p2.ok) {
+    config.streamingAssetsUrl = STREAMING_ASSETS_FALLBACK_URL;
+    window.__ssActiveAssetBase = STREAMING_ASSETS_FALLBACK_URL;
+    if (hostMgr) hostMgr.markPrimaryFailed("probe_" + p1.reason);
+    try {
+      if (typeof sessionStorage !== "undefined") {
+        sessionStorage.setItem("ss_asset_host_fb", "1");
+        sessionStorage.setItem("ss_asset_host_tier", "oci");
+      }
+    } catch (_) {}
+    return;
+  }
+  if (tertiaryBaseUrl) {
+    const p3 = await probeSettingsJson(tertiaryBaseUrl + "/aa/settings.json", 6000, false);
+    if (p3.ok || p2.reason === "network_err" || p2.reason === "html_block_page" || p2.reason === "html_body" || /^http_(?:403|5\d\d)$/.test(p2.reason)) {
+      config.streamingAssetsUrl = tertiaryBaseUrl;
+      window.__ssActiveAssetBase = tertiaryBaseUrl;
+      if (hostMgr && hostMgr.markTierFailed) hostMgr.markTierFailed("oci", "probe_" + p2.reason);
+      else if (hostMgr) hostMgr.markPrimaryFailed("probe_" + p1.reason);
+      try {
+        if (typeof sessionStorage !== "undefined") {
+          sessionStorage.setItem("ss_asset_host_fb", "1");
+          sessionStorage.setItem("ss_asset_host_tier", "cf-fb");
         }
-        if (
-          !STREAMING_ASSETS_FALLBACK_URL ||
-          STREAMING_ASSETS_URL === "StreamingAssets"
-        ) {
-          return;
-        }
-        if (typeof navigator !== "undefined" && navigator.onLine === false) {
-          return;
-        }
-        try {
-          if (
-            (_0x1b460f && _0x1b460f.isPreferringFallback()) ||
-            (typeof sessionStorage !== "undefined" &&
-              sessionStorage.getItem("ss_asset_host_fb") === "1")
-          ) {
-            config.streamingAssetsUrl = STREAMING_ASSETS_FALLBACK_URL;
-            window.__ssActiveAssetBase = STREAMING_ASSETS_FALLBACK_URL;
-            if (_0x1b460f) {
-              _0x1b460f.markPrimaryFailed("sticky_session");
+      } catch (_) {}
+      return;
+    }
+  }
+  if (STREAMING_ASSETS_FALLBACK_URL) {
+    config.streamingAssetsUrl = STREAMING_ASSETS_FALLBACK_URL;
+    window.__ssActiveAssetBase = STREAMING_ASSETS_FALLBACK_URL;
+    if (hostMgr) hostMgr.markPrimaryFailed("probe_" + p1.reason);
+    try { if (typeof sessionStorage !== "undefined") sessionStorage.setItem("ss_asset_host_fb", "1"); } catch (_) {}
+  }
+}
+
+Promise.all([
+  window.__ssZombieCohortHealing || window.ssOfflineReady,
+  resolveStreamingAssetsHost().catch(() => {})
+]).then(() => {
+  const script = document.createElement("script");
+  script.src = "Build/w-pt.loader.js";
+  script.onerror = () => {
+    if (loadingText) loadingText.textContent = "Could not load the game loader. Reload the page to retry.";
+  };
+  script.onload = () => {
+    createUnityInstance(document.querySelector("#unity-canvas"), config, (p) => {
+      if (window.__ssSetBootProgress) window.__ssSetBootProgress(p);
+    }).then((inst) => {
+      unityInstance = inst;
+      window.unityInstance = inst;
+      if (window.__ssOnEngineCreated) window.__ssOnEngineCreated();
+      console.log("[harness] Unity instance ready");
+      (function initWakeLock() {
+        if (!navigator.wakeLock || typeof navigator.wakeLock.request !== "function") return;
+        let sentinel = null;
+        let requesting = false;
+        async function syncWakeLock() {
+          const wantLock = document.visibilityState === "visible" && document.hasFocus();
+          if (!wantLock) {
+            const cur = sentinel;
+            sentinel = null;
+            if (cur && !cur.released) {
+              try { await cur.release(); } catch (_) {}
             }
             return;
           }
-        } catch (_0x404c7c) {}
-        async function _0x3ac9d0(_0x570ca4, _0x3ce5d5, _0x3fed07) {
-          const _0x3d63b7 = performance.now();
-          const _0x3cefa5 =
-            typeof AbortController === "function"
-              ? new AbortController()
-              : null;
-          const _0x2f2a92 = _0x3cefa5
-            ? setTimeout(() => {
-                try {
-                  _0x3cefa5.abort();
-                } catch (_0x26fd84) {}
-              }, _0x3ce5d5)
-            : null;
+          if ((sentinel && !sentinel.released) || requesting) return;
+          requesting = true;
           try {
-            const _0x34975b = await fetch(_0x570ca4, {
-              mode: _0x3fed07 ? "cors" : "same-origin",
-              credentials: _0x3fed07 ? "omit" : "same-origin",
-              cache: "no-store",
-              signal: _0x3cefa5 ? _0x3cefa5.signal : undefined,
-            });
-            if (!_0x34975b || !_0x34975b.ok) {
-              return {
-                ok: false,
-                reason: "http_" + (_0x34975b ? _0x34975b.status : 0),
-                elapsed: performance.now() - _0x3d63b7,
-              };
+            const acquired = await navigator.wakeLock.request("screen");
+            if (document.visibilityState === "visible" && document.hasFocus()) {
+              sentinel = acquired;
+              acquired.addEventListener("release", function () {
+                if (sentinel === acquired) sentinel = null;
+                if (document.visibilityState === "visible" && document.hasFocus()) syncWakeLock();
+              }, { once: true });
+            } else {
+              try { await acquired.release(); } catch (_) {}
             }
-            const _0x2aef6a = String(
-              (_0x34975b.headers && _0x34975b.headers.get("content-type")) ||
-                "",
-            ).toLowerCase();
-            if (
-              _0x2aef6a.includes("text/html") ||
-              _0x2aef6a.includes("xhtml")
-            ) {
-              return {
-                ok: false,
-                reason: "html_block_page",
-                elapsed: performance.now() - _0x3d63b7,
-              };
-            }
-            const _0xbf7437 = await _0x34975b.text();
-            if (/^\s*(?:<!doctype\s+html\b|<html\b|<head\b)/i.test(_0xbf7437)) {
-              return {
-                ok: false,
-                reason: "html_body",
-                elapsed: performance.now() - _0x3d63b7,
-              };
-            }
-            const _0x51c458 = JSON.parse(_0xbf7437);
-            const _0x2a4b5b = Boolean(
-              _0x51c458 &&
-              (_0x51c458.m_CatalogLocations ||
-                _0x51c458.m_BuildTarget ||
-                _0x51c458.m_ProfileEvents !== undefined),
-            );
-            return {
-              ok: _0x2a4b5b,
-              reason: _0x2a4b5b ? "ok" : "invalid_json",
-              elapsed: performance.now() - _0x3d63b7,
-            };
-          } catch (_0xbbf3e8) {
-            const _0x2a3f19 = (_0xbbf3e8 && _0xbbf3e8.name) || "";
-            return {
-              ok: false,
-              reason: _0x2a3f19 === "AbortError" ? "timeout" : "network_err",
-              elapsed: performance.now() - _0x3d63b7,
-            };
+          } catch (_) {
           } finally {
-            if (_0x2f2a92) {
-              clearTimeout(_0x2f2a92);
-            }
+            requesting = false;
           }
         }
-        const _0x1730e2 = await _0x3ac9d0(
-          STREAMING_ASSETS_URL.replace(/\/+$/, "") + "/aa/settings.json",
-          2800,
-          true,
-        );
-        if (_0x1730e2.ok) {
-          window.__ssActiveAssetBase = STREAMING_ASSETS_URL;
-          if (_0x1b460f) {
-            _0x1b460f.markPrimaryHealthy(STREAMING_ASSETS_URL);
-          }
-          return;
-        }
-        const _0xfd9210 = await _0x3ac9d0(
-          STREAMING_ASSETS_FALLBACK_URL.replace(/\/+$/, "") +
-            "/aa/settings.json",
-          10000,
-          true,
-        );
-        if (
-          _0xfd9210.ok ||
-          _0x1730e2.reason === "network_err" ||
-          _0x1730e2.reason === "html_block_page" ||
-          _0x1730e2.reason === "html_body" ||
-          _0x1730e2.reason === "http_403"
-        ) {
-          config.streamingAssetsUrl = STREAMING_ASSETS_FALLBACK_URL;
-          window.__ssActiveAssetBase = STREAMING_ASSETS_FALLBACK_URL;
-          if (_0x1b460f) {
-            _0x1b460f.markPrimaryFailed("probe_" + _0x1730e2.reason);
-          }
-          try {
-            if (typeof sessionStorage !== "undefined") {
-              sessionStorage.setItem("ss_asset_host_fb", "1");
-            }
-          } catch (_0x254089) {}
-        }
-      }
-      Promise.all([
-        window.__ssZombieCohortHealing || window.ssOfflineReady,
-        resolveStreamingAssetsHost().catch(() => {}),
-      ])
-        .then(() => {
-          const _0x6feb16 = document.createElement("script");
-          _0x6feb16.src = "Build/w-pt.loader.js";
-          _0x6feb16.onerror = () => {
-            if (loadingText) {
-              loadingText.textContent =
-                "Could not load the game loader. Reload the page to retry.";
-            }
-          };
-          _0x6feb16.onload = () => {
-            createUnityInstance(
-              document.querySelector("#unity-canvas"),
-              config,
-              (_0xbf00ec) => {
-                if (window.__ssSetBootProgress) {
-                  window.__ssSetBootProgress(_0xbf00ec);
-                }
-              },
-            )
-              .then((_0x58ac9e) => {
-                unityInstance = _0x58ac9e;
-                window.unityInstance = _0x58ac9e;
-                if (window.__ssOnEngineCreated) {
-                  window.__ssOnEngineCreated();
-                }
-                console.log("[harness] Unity instance ready");
-                (function _0x384b12() {
-                  if (
-                    !navigator.wakeLock ||
-                    typeof navigator.wakeLock.request !== "function"
-                  ) {
-                    return;
-                  }
-                  let _0x1764e3 = null;
-                  let _0x304c5a = false;
-                  async function _0x5e598d() {
-                    const _0x35dbf7 =
-                      document.visibilityState === "visible" &&
-                      document.hasFocus();
-                    if (!_0x35dbf7) {
-                      const _0x53c0ba = _0x1764e3;
-                      _0x1764e3 = null;
-                      if (_0x53c0ba && !_0x53c0ba.released) {
-                        try {
-                          await _0x53c0ba.release();
-                        } catch (_0x27d55f) {}
-                      }
-                      return;
-                    }
-                    if ((_0x1764e3 && !_0x1764e3.released) || _0x304c5a) {
-                      return;
-                    }
-                    _0x304c5a = true;
-                    try {
-                      const _0x359dd5 =
-                        await navigator.wakeLock.request("screen");
-                      if (
-                        document.visibilityState === "visible" &&
-                        document.hasFocus()
-                      ) {
-                        _0x1764e3 = _0x359dd5;
-                        _0x359dd5.addEventListener(
-                          "release",
-                          function () {
-                            if (_0x1764e3 === _0x359dd5) {
-                              _0x1764e3 = null;
-                            }
-                            if (
-                              document.visibilityState === "visible" &&
-                              document.hasFocus()
-                            ) {
-                              _0x5e598d();
-                            }
-                          },
-                          {
-                            once: true,
-                          },
-                        );
-                      } else {
-                        try {
-                          await _0x359dd5.release();
-                        } catch (_0x91b9af) {}
-                      }
-                    } catch (_0x11d0bd) {
-                    } finally {
-                      _0x304c5a = false;
-                    }
-                  }
-                  document.addEventListener("visibilitychange", _0x5e598d);
-                  window.addEventListener("focus", _0x5e598d);
-                  window.addEventListener("blur", _0x5e598d);
-                  _0x5e598d();
-                })();
-              })
-              .catch((_0x270b30) => {
-                if (loadingText) {
-                  loadingText.textContent = "Error: " + _0x270b30;
-                }
-                console.error(_0x270b30);
-              });
-          };
-          document.body.appendChild(_0x6feb16);
-        })
-        .catch((_0x4e1fad) => {
-          if (loadingText) {
-            loadingText.textContent = "Offline Init Error: " + _0x4e1fad;
-          }
-          console.error(_0x4e1fad);
-        });
-    </script>
+        document.addEventListener("visibilitychange", syncWakeLock);
+        window.addEventListener("focus", syncWakeLock);
+        window.addEventListener("blur", syncWakeLock);
+        syncWakeLock();
+      })();
+    }).catch((e) => {
+      if (loadingText) loadingText.textContent = "Error: " + e;
+      console.error(e);
+    });
+  };
+  document.body.appendChild(script);
+}).catch((e) => {
+  if (loadingText) loadingText.textContent = "Offline Init Error: " + e;
+  console.error(e);
+});
+</script>
   </body>
 </html>
